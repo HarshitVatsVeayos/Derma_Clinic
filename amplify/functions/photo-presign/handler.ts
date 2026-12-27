@@ -163,13 +163,11 @@ export const handler = async (event: AppSyncEvent) => {
       })
     );
 
-    // Generate 5-minute S3 presigned PUT URL with exact ContentType and ContentLength.
+    // Generate 5-minute S3 presigned PUT URL (bucket default S3_MANAGED encryption applies automatically).
     const command = new PutObjectCommand({
       Bucket: bucket,
       Key: s3Key,
       ContentType: contentType,
-      ContentLength: fileSizeBytes,
-      ServerSideEncryption: 'AES256',
     });
     const url = await getSignedUrl(s3, command, { expiresIn: PRESIGN_EXPIRY_SECONDS });
 
@@ -218,6 +216,23 @@ export const handler = async (event: AppSyncEvent) => {
       url,
       expiresInSeconds: PRESIGN_EXPIRY_SECONDS,
     };
+  }
+
+  if (fieldName === 'fetchPatientPhotos') {
+    const patientId = assertNonEmptyString(args.patientId, 'patientId');
+    await assertPatientAndPhotoConsent(patientId, caller.clinicId);
+
+    const res = await ddb.send(
+      new QueryCommand({
+        TableName: photoTable,
+        IndexName: 'byClinic',
+        KeyConditionExpression: 'clinicId = :cid',
+        FilterExpression: 'patientId = :pid',
+        ExpressionAttributeValues: { ':cid': caller.clinicId, ':pid': patientId },
+      })
+    );
+    // Return metadata only (never raw s3Key).
+    return (res.Items ?? []).map(({ s3Key: _s3, ...rest }) => rest);
   }
 
   throw new Error(`Unsupported operation: ${fieldName}`);

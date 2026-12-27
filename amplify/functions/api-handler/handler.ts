@@ -17,6 +17,7 @@ import {
   getPrintablePrescription,
   getVisit,
   listLesionPins,
+  listPatientLesions,
   updateVisit,
   upsertLesionPin,
   upsertPrescription,
@@ -106,6 +107,8 @@ export const handler = async (event: AppSyncEvent) => {
       return deleteLesionPin(caller, args);
     case 'fetchLesionPins':
       return listLesionPins(caller, args);
+    case 'fetchPatientLesions':
+      return listPatientLesions(caller, args);
     case 'upsertPrescription':
       return upsertPrescription(caller, args);
     case 'getPrintablePrescription':

@@ -457,6 +457,7 @@ const schema = a
       .arguments({
         visitId: a.string().required(),
         pinId: a.string(),
+        lesionCode: a.string(),
         zoneCode: a.string().required(),
         side: a.string().required(),
         x: a.float().required(),
@@ -480,6 +481,13 @@ const schema = a
     fetchLesionPins: a
       .query()
       .arguments({ visitId: a.string().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(apiHandler)),
+
+    fetchPatientLesions: a
+      .query()
+      .arguments({ patientId: a.string().required() })
       .returns(a.json())
       .authorization((allow) => [allow.authenticated()])
       .handler(a.handler.function(apiHandler)),
@@ -558,6 +566,13 @@ const schema = a
     getPhotoViewUrl: a
       .query()
       .arguments({ photoId: a.string().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(photoPresign)),
+
+    fetchPatientPhotos: a
+      .query()
+      .arguments({ patientId: a.string().required() })
       .returns(a.json())
       .authorization((allow) => [allow.authenticated()])
       .handler(a.handler.function(photoPresign)),

@@ -1,9 +1,8 @@
 // File: lib/features/consultation/data/consultation_repository.dart
-// Purpose: Repository for Visit, LesionPin, Prescription, Finalisation, Addenda,
-// and getPrintablePrescription via AppSync.
+// Purpose: Repository for Visit, LesionPin (create/edit/delete + persistent lesionCode
+// across visits), Prescription, Finalisation, Addenda, and getPrintablePrescription.
 // Used by: consultation_page.dart and print_rx_page.dart.
-// Security note: Server enforces Doctor-only clinical writes, Finalised locking,
-// and Reception-restricted printable prescription projection.
+// Security note: Server enforces Doctor-only clinical writes and Finalised locking.
 
 import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -116,9 +115,11 @@ class ConsultationRepository {
     );
   }
 
-  /// Creates a LesionPin with normalized 0..1 coordinates on [side] ('front'|'back'|'face').
+  /// Creates or updates a LesionPin with normalized 0..1 coordinates and persistent [lesionCode].
   Future<LesionPin> upsertLesionPin({
     required String visitId,
+    String? pinId,
+    String? lesionCode,
     required String zoneCode,
     required String side,
     required double x,
@@ -131,6 +132,8 @@ class ConsultationRepository {
     const doc = r'''
       mutation UpsertPin(
         $visitId: String!,
+        $pinId: String,
+        $lesionCode: String,
         $zoneCode: String!,
         $side: String!,
         $x: Float!,
@@ -142,6 +145,8 @@ class ConsultationRepository {
       ) {
         upsertLesionPin(
           visitId: $visitId,
+          pinId: $pinId,
+          lesionCode: $lesionCode,
           zoneCode: $zoneCode,
           side: $side,
           x: $x,
@@ -158,6 +163,8 @@ class ConsultationRepository {
       doc,
       variables: {
         'visitId': visitId,
+        'pinId': pinId,
+        'lesionCode': lesionCode,
         'zoneCode': zoneCode,
         'side': side,
         'x': x,
@@ -171,6 +178,16 @@ class ConsultationRepository {
     return LesionPin.fromJson(data as Map<String, dynamic>);
   }
 
+  /// Deletes a LesionPin from a Draft visit.
+  Future<void> removeLesionPin(String pinId) async {
+    const doc = r'''
+      mutation RemovePin($pinId: String!) {
+        removeLesionPin(pinId: $pinId)
+      }
+    ''';
+    await _client.mutate('removeLesionPin', doc, variables: {'pinId': pinId});
+  }
+
   /// Lists all LesionPins for [visitId].
   Future<List<LesionPin>> fetchLesionPins(String visitId) async {
     const doc = r'''
@@ -182,6 +199,25 @@ class ConsultationRepository {
       'fetchLesionPins',
       doc,
       variables: {'visitId': visitId},
+    );
+    if (data is! List) return const [];
+    return data
+        .whereType<Map<String, dynamic>>()
+        .map(LesionPin.fromJson)
+        .toList();
+  }
+
+  /// Lists all historical LesionPins for [patientId] across visits to preserve lesionCode IDs.
+  Future<List<LesionPin>> fetchPatientLesions(String patientId) async {
+    const doc = r'''
+      query FetchPatientLesions($patientId: String!) {
+        fetchPatientLesions(patientId: $patientId)
+      }
+    ''';
+    final data = await _client.query(
+      'fetchPatientLesions',
+      doc,
+      variables: {'patientId': patientId},
     );
     if (data is! List) return const [];
     return data

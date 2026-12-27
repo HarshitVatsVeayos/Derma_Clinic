@@ -223,13 +223,17 @@ export async function upsertLesionPin(caller: CallerContext, args: Record<string
   const symptom = assertNonEmptyString(args.symptom, 'symptom');
 
   const pinId = typeof args.pinId === 'string' && args.pinId ? args.pinId : randomUUID();
+  const lesionCode =
+    typeof args.lesionCode === 'string' && args.lesionCode.trim()
+      ? args.lesionCode.trim()
+      : `L-${pinId.slice(0, 4).toUpperCase()}`;
   const now = new Date().toISOString();
   const pin = {
     id: pinId,
     clinicId: caller.clinicId,
     patientId: visit.patientId,
     visitId,
-    lesionCode: `L-${pinId.slice(0, 4).toUpperCase()}`,
+    lesionCode,
     zoneCode,
     side,
     x,
@@ -281,6 +285,26 @@ export async function listLesionPins(caller: CallerContext, args: Record<string,
       KeyConditionExpression: 'clinicId = :cid',
       FilterExpression: 'visitId = :vid',
       ExpressionAttributeValues: { ':cid': caller.clinicId, ':vid': visitId },
+    })
+  );
+  return res.Items ?? [];
+}
+
+/**
+ * Lists all LesionPins across visits for a patient in the caller's clinic
+ * so persistent lesionCode IDs can be carried across follow-up visits.
+ */
+export async function listPatientLesions(caller: CallerContext, args: Record<string, unknown>) {
+  requireRole(caller, ['Doctor', 'Assistant']);
+  const patientId = assertNonEmptyString(args.patientId, 'patientId');
+
+  const res = await ddb.send(
+    new QueryCommand({
+      TableName: process.env.LESION_PIN_TABLE!,
+      IndexName: 'byClinic',
+      KeyConditionExpression: 'clinicId = :cid',
+      FilterExpression: 'patientId = :pid',
+      ExpressionAttributeValues: { ':cid': caller.clinicId, ':pid': patientId },
     })
   );
   return res.Items ?? [];

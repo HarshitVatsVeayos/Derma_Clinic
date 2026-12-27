@@ -73,6 +73,14 @@ const photoBucket = new s3.Bucket(storageStack, 'ClinicalPhotoBucket', {
   enforceSSL: true,
   versioned: true,
   removalPolicy: RemovalPolicy.RETAIN,
+  cors: [
+    {
+      allowedMethods: [s3.HttpMethods.GET, s3.HttpMethods.PUT, s3.HttpMethods.HEAD],
+      allowedOrigins: ['*'],
+      allowedHeaders: ['*'],
+      maxAge: 300,
+    },
+  ],
 });
 
 // -----------------------------------------------------------------------------
@@ -127,7 +135,10 @@ tables.Consent.grantReadData(photoLambda);
 photoLambda.addToRolePolicy(
   new iam.PolicyStatement({
     actions: ['dynamodb:Query'],
-    resources: [`${tables.Consent.tableArn}/index/*`],
+    resources: [
+      `${tables.Consent.tableArn}/index/*`,
+      `${tables.Photo.tableArn}/index/*`,
+    ],
   })
 );
 tables.Photo.grantReadWriteData(photoLambda);
