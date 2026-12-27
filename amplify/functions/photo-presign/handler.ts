@@ -104,7 +104,7 @@ async function assertPatientAndPhotoConsent(
  */
 export const handler = async (event: AppSyncEvent) => {
   // Extract and verify caller identity from Cognito JWT (never trust client clinicId).
-  const caller = getCallerContext(event.identity);
+  const caller = await getCallerContext(event.identity);
 
   // Only Doctor and Assistant can upload or view clinical photos.
   // Reception, Billing, and Admin are strictly denied.

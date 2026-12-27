@@ -112,6 +112,7 @@ apiLambda.addToRolePolicy(
       'cognito-idp:AdminCreateUser',
       'cognito-idp:AdminAddUserToGroup',
       'cognito-idp:AdminDisableUser',
+      'cognito-idp:AdminGetUser',
     ],
     resources: [backend.auth.resources.userPool.userPoolArn],
   })
@@ -131,7 +132,14 @@ photoLambda.addToRolePolicy(
 tables.Photo.grantReadWriteData(photoLambda);
 tables.AuditLog.grantWriteData(photoLambda);
 
+backend.photoPresign.addEnvironment('USER_POOL_ID', backend.auth.resources.userPool.userPoolId);
 backend.photoPresign.addEnvironment('PHOTO_BUCKET', photoBucket.bucketName);
+photoLambda.addToRolePolicy(
+  new iam.PolicyStatement({
+    actions: ['cognito-idp:AdminGetUser'],
+    resources: [backend.auth.resources.userPool.userPoolArn],
+  })
+);
 backend.photoPresign.addEnvironment('PATIENT_TABLE', tables.Patient.tableName);
 backend.photoPresign.addEnvironment('CONSENT_TABLE', tables.Consent.tableName);
 backend.photoPresign.addEnvironment('PHOTO_TABLE', tables.Photo.tableName);

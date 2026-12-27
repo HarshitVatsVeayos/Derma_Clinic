@@ -1,0 +1,229 @@
+// File: lib/features/consultation/data/consultation_repository.dart
+// Purpose: Repository for Visit, LesionPin, Prescription, Finalisation, Addenda,
+// and getPrintablePrescription via AppSync.
+// Used by: consultation_page.dart and print_rx_page.dart.
+// Security note: Server enforces Doctor-only clinical writes, Finalised locking,
+// and Reception-restricted printable prescription projection.
+
+import 'dart:convert';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/data/graphql_client.dart';
+import '../domain/consultation_models.dart';
+
+/// Provides [ConsultationRepository] to Consultation & Print Rx screens.
+final consultationRepositoryProvider = Provider<ConsultationRepository>((ref) {
+  return ConsultationRepository(AppSyncClient());
+});
+
+/// Handles Visit, LesionPin, and Prescription GraphQL operations.
+class ConsultationRepository {
+  ConsultationRepository(this._client);
+  final AppSyncClient _client;
+
+  /// Starts a new Draft visit for [patientId].
+  Future<Visit> startVisit({
+    required String patientId,
+    String? queueEntryId,
+  }) async {
+    const doc = r'''
+      mutation StartVisit($patientId: String!, $queueEntryId: String) {
+        startVisit(patientId: $patientId, queueEntryId: $queueEntryId)
+      }
+    ''';
+    final data = await _client.mutate(
+      'startVisit',
+      doc,
+      variables: {'patientId': patientId, 'queueEntryId': queueEntryId},
+    );
+    return Visit.fromJson(data as Map<String, dynamic>);
+  }
+
+  /// Saves updates to a Draft visit.
+  Future<Visit> saveVisitDraft({
+    required String visitId,
+    String? chiefComplaint,
+    String? complaintDuration,
+    String? diagnosis,
+    String? clinicalNotes,
+    String? followUpDate,
+  }) async {
+    const doc = r'''
+      mutation SaveVisitDraft(
+        $visitId: String!,
+        $chiefComplaint: String,
+        $complaintDuration: String,
+        $diagnosis: String,
+        $clinicalNotes: String,
+        $followUpDate: String
+      ) {
+        saveVisitDraft(
+          visitId: $visitId,
+          chiefComplaint: $chiefComplaint,
+          complaintDuration: $complaintDuration,
+          diagnosis: $diagnosis,
+          clinicalNotes: $clinicalNotes,
+          followUpDate: $followUpDate
+        )
+      }
+    ''';
+    final data = await _client.mutate(
+      'saveVisitDraft',
+      doc,
+      variables: {
+        'visitId': visitId,
+        'chiefComplaint': chiefComplaint,
+        'complaintDuration': complaintDuration,
+        'diagnosis': diagnosis,
+        'clinicalNotes': clinicalNotes,
+        'followUpDate': followUpDate,
+      },
+    );
+    return Visit.fromJson(data as Map<String, dynamic>);
+  }
+
+  /// Finalises a visit, locking Visit, Prescription, and LesionPins on the server.
+  Future<Visit> finaliseVisit({
+    required String visitId,
+    required String diagnosis,
+  }) async {
+    const doc = r'''
+      mutation FinaliseVisit($visitId: String!, $diagnosis: String) {
+        finaliseVisit(visitId: $visitId, diagnosis: $diagnosis)
+      }
+    ''';
+    final data = await _client.mutate(
+      'finaliseVisit',
+      doc,
+      variables: {'visitId': visitId, 'diagnosis': diagnosis},
+    );
+    return Visit.fromJson(data as Map<String, dynamic>);
+  }
+
+  /// Appends a dated addendum to an already-Finalised visit.
+  Future<void> addAddendum({
+    required String visitId,
+    required String text,
+  }) async {
+    const doc = r'''
+      mutation AddAddendum($visitId: String!, $text: String!) {
+        addVisitAddendum(visitId: $visitId, text: $text)
+      }
+    ''';
+    await _client.mutate(
+      'addVisitAddendum',
+      doc,
+      variables: {'visitId': visitId, 'text': text},
+    );
+  }
+
+  /// Creates a LesionPin with normalized 0..1 coordinates on [side] ('front'|'back'|'face').
+  Future<LesionPin> upsertLesionPin({
+    required String visitId,
+    required String zoneCode,
+    required String side,
+    required double x,
+    required double y,
+    required String lesionType,
+    required String severity,
+    required String symptom,
+    required double extentPercent,
+  }) async {
+    const doc = r'''
+      mutation UpsertPin(
+        $visitId: String!,
+        $zoneCode: String!,
+        $side: String!,
+        $x: Float!,
+        $y: Float!,
+        $lesionType: String!,
+        $severity: String!,
+        $symptom: String!,
+        $extentPercent: Float
+      ) {
+        upsertLesionPin(
+          visitId: $visitId,
+          zoneCode: $zoneCode,
+          side: $side,
+          x: $x,
+          y: $y,
+          lesionType: $lesionType,
+          severity: $severity,
+          symptom: $symptom,
+          extentPercent: $extentPercent
+        )
+      }
+    ''';
+    final data = await _client.mutate(
+      'upsertLesionPin',
+      doc,
+      variables: {
+        'visitId': visitId,
+        'zoneCode': zoneCode,
+        'side': side,
+        'x': x,
+        'y': y,
+        'lesionType': lesionType,
+        'severity': severity,
+        'symptom': symptom,
+        'extentPercent': extentPercent,
+      },
+    );
+    return LesionPin.fromJson(data as Map<String, dynamic>);
+  }
+
+  /// Lists all LesionPins for [visitId].
+  Future<List<LesionPin>> fetchLesionPins(String visitId) async {
+    const doc = r'''
+      query FetchPins($visitId: String!) {
+        fetchLesionPins(visitId: $visitId)
+      }
+    ''';
+    final data = await _client.query(
+      'fetchLesionPins',
+      doc,
+      variables: {'visitId': visitId},
+    );
+    if (data is! List) return const [];
+    return data
+        .whereType<Map<String, dynamic>>()
+        .map(LesionPin.fromJson)
+        .toList();
+  }
+
+  /// Saves medicines for a Draft visit.
+  Future<void> upsertPrescription({
+    required String visitId,
+    required List<RxMedicine> items,
+    String? followUpDate,
+  }) async {
+    const doc = r'''
+      mutation UpsertRx($visitId: String!, $items: AWSJSON!, $followUpDate: String) {
+        upsertPrescription(visitId: $visitId, items: $items, followUpDate: $followUpDate)
+      }
+    ''';
+    await _client.mutate(
+      'upsertPrescription',
+      doc,
+      variables: {
+        'visitId': visitId,
+        'items': jsonEncode(items.map((e) => e.toJson()).toList()),
+        'followUpDate': followUpDate,
+      },
+    );
+  }
+
+  /// Fetches the printable prescription for a Finalised visit (Doctor & Reception).
+  Future<PrintablePrescription> getPrintablePrescription(String visitId) async {
+    const doc = r'''
+      query PrintRx($visitId: String!) {
+        getPrintablePrescription(visitId: $visitId)
+      }
+    ''';
+    final data = await _client.query(
+      'getPrintablePrescription',
+      doc,
+      variables: {'visitId': visitId},
+    );
+    return PrintablePrescription.fromJson(data as Map<String, dynamic>);
+  }
+}

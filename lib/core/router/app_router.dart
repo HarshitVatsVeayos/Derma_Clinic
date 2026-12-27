@@ -1,0 +1,86 @@
+// File: lib/core/router/app_router.dart
+// Purpose: Configures go_router with Cognito auth redirects, post-login landing
+// on /queue, and client-side role route guards matching server permissions.
+// Used by: lib/main.dart.
+// Security note: Server enforces all permissions; route guards only improve UX.
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import '../../features/auth/domain/auth_user.dart';
+import '../../features/auth/presentation/auth_controller.dart';
+import '../../features/auth/presentation/login_page.dart';
+import '../../features/consultation/presentation/consultation_page.dart';
+import '../../features/patients/presentation/patients_page.dart';
+import '../../features/photos/presentation/photos_page.dart';
+import '../../features/queue/presentation/queue_page.dart';
+import '../../features/records/presentation/print_rx_page.dart';
+import '../../features/records/presentation/records_page.dart';
+import '../widgets/state_views.dart';
+
+/// Provides the [GoRouter] wired to [authControllerProvider].
+final appRouterProvider = Provider<GoRouter>((ref) {
+  final authState = ref.watch(authControllerProvider);
+
+  return GoRouter(
+    initialLocation: '/login',
+    redirect: (context, state) {
+      final isSignedIn = authState.status == AuthStatus.authenticated;
+      final onLogin = state.matchedLocation == '/login';
+
+      if (!isSignedIn) {
+        return onLogin ? null : '/login';
+      }
+      if (onLogin) {
+        return '/queue';
+      }
+
+      // Enforce role-based route access.
+      final role = authState.user?.role;
+      final loc = state.matchedLocation;
+      if (loc == '/consultation' && role != StaffRole.doctor) return '/queue';
+      if (loc == '/photos' &&
+          role != StaffRole.doctor &&
+          role != StaffRole.assistant) {
+        return '/queue';
+      }
+      if (loc == '/print-rx' &&
+          role != StaffRole.doctor &&
+          role != StaffRole.reception) {
+        return '/queue';
+      }
+      if (loc == '/records' &&
+          role != StaffRole.doctor &&
+          role != StaffRole.reception &&
+          role != StaffRole.billing) {
+        return '/queue';
+      }
+      return null;
+    },
+    routes: [
+      GoRoute(path: '/login', builder: (_, __) => const LoginPage()),
+      ShellRoute(
+        builder: (_, state, child) =>
+            VeayosShell(currentRoute: state.matchedLocation, child: child),
+        routes: [
+          GoRoute(path: '/queue', builder: (_, __) => const QueuePage()),
+          GoRoute(path: '/patients', builder: (_, __) => const PatientsPage()),
+          GoRoute(
+            path: '/consultation',
+            builder: (_, state) => ConsultationPage(
+              initialPatientId: state.uri.queryParameters['patientId'],
+              queueEntryId: state.uri.queryParameters['queueId'],
+            ),
+          ),
+          GoRoute(path: '/photos', builder: (_, __) => const PhotosPage()),
+          GoRoute(path: '/records', builder: (_, __) => const RecordsPage()),
+          GoRoute(
+            path: '/print-rx',
+            builder: (_, state) => PrintRxPage(
+              initialVisitId: state.uri.queryParameters['visitId'],
+            ),
+          ),
+        ],
+      ),
+    ],
+  );
+});

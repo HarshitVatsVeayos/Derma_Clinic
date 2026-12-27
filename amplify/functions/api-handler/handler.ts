@@ -47,7 +47,7 @@ interface AppSyncEvent {
  * @throws Unauthorized, Forbidden, ValidationError, NotFound, or Conflict errors.
  */
 export const handler = async (event: AppSyncEvent) => {
-  const caller = getCallerContext(event.identity);
+  const caller = await getCallerContext(event.identity);
   const args = event.arguments ?? {};
   const fieldName = event.info?.fieldName ?? event.fieldName ?? '';
 

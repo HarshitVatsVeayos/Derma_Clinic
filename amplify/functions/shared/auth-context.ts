@@ -9,6 +9,10 @@
  * - AuditLog records never store names, phone numbers, diagnoses, tokens, or photo URLs.
  */
 
+import {
+  AdminGetUserCommand,
+  CognitoIdentityProviderClient,
+} from '@aws-sdk/client-cognito-identity-provider';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, PutCommand } from '@aws-sdk/lib-dynamodb';
 import { randomUUID } from 'node:crypto';
@@ -31,27 +35,33 @@ const VALID_ROLES: ReadonlySet<string> = new Set([
   'Admin',
 ]);
 
-// Reuse a single DynamoDB DocumentClient across warm Lambda invocations.
+// Reuse a single DynamoDB DocumentClient and Cognito client across warm Lambda invocations.
 const rawClient = new DynamoDBClient({});
 export const ddb = DynamoDBDocumentClient.from(rawClient, {
   marshallOptions: { removeUndefinedValues: true },
 });
+const cognitoClient = new CognitoIdentityProviderClient({});
+
+// Cache immutable sub -> clinicId lookups in memory for warm Lambda invocations.
+const clinicIdCache = new Map<string, string>();
 
 /**
  * Extracts and validates the caller's Cognito identity, role, and clinicId.
+ * Supports both Cognito ID tokens (which include custom:clinicId) and
+ * Cognito Access tokens (used by Amplify Flutter, falling back to Cognito AdminGetUser).
  *
  * @param identity - The AppSync event.identity object from Cognito User Pools.
  * @returns Validated CallerContext with sub, clinicId, and role.
- * @throws Error('Unauthorized: ...') if the user is not signed in, has no valid role,
- *         or is a clinic role without a server-assigned custom:clinicId.
+ * @throws Error('Unauthorized: ...') or Error('Forbidden: ...') on invalid auth.
  */
-export function getCallerContext(identity: unknown): CallerContext {
+export async function getCallerContext(identity: unknown): Promise<CallerContext> {
   if (!identity || typeof identity !== 'object') {
     throw new Error('Unauthorized: Authentication is required.');
   }
 
   const idObj = identity as {
     sub?: string;
+    username?: string;
     groups?: string[];
     claims?: Record<string, unknown>;
   };
@@ -73,8 +83,28 @@ export function getCallerContext(identity: unknown): CallerContext {
     throw new Error('Forbidden: No valid clinic or admin role assigned.');
   }
 
-  // Read clinicId strictly from the verified Cognito JWT claim, never from request args.
-  const clinicId = (idObj.claims?.['custom:clinicId'] as string | undefined) ?? '';
+  // Read clinicId from JWT claim first (present in ID tokens).
+  let clinicId = (idObj.claims?.['custom:clinicId'] as string | undefined) ?? '';
+
+  // If missing (e.g., Amplify Flutter sent an Access Token), look up immutable
+  // custom:clinicId from Cognito User Pool using the verified username/sub.
+  if (!clinicId && role !== 'Admin') {
+    clinicId = clinicIdCache.get(sub) ?? '';
+    if (!clinicId && process.env.USER_POOL_ID) {
+      const username = idObj.username ?? (idObj.claims?.username as string | undefined) ?? sub;
+      const userRes = await cognitoClient.send(
+        new AdminGetUserCommand({
+          UserPoolId: process.env.USER_POOL_ID,
+          Username: username,
+        })
+      );
+      clinicId =
+        userRes.UserAttributes?.find((a) => a.Name === 'custom:clinicId')?.Value ?? '';
+      if (clinicId) {
+        clinicIdCache.set(sub, clinicId);
+      }
+    }
+  }
 
   // Every clinic role (Doctor, Reception, Assistant, Billing) MUST belong to a clinic.
   if (role !== 'Admin' && !clinicId) {
