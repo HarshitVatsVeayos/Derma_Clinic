@@ -1,7 +1,7 @@
 // File: lib/features/patients/data/patient_repository.dart
-// Purpose: Repository for registering patients, listing patients (role-projected),
-// and recording patient consent via AppSync.
-// Used by: patients_page.dart and photos_page.dart.
+// Purpose: Repository for paginated patient search/list, registration, editing
+// (demographics, allergies, medical & skin history), and patient consent.
+// Used by: patients_page.dart, patient_edit_sheet.dart, and photos_page.dart.
 // Security note: Billing calls listBillingPatients (id, code, name, phone only).
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,21 +19,63 @@ class PatientRepository {
   PatientRepository(this._client);
   final AppSyncClient _client;
 
-  /// Fetches patients using the endpoint permitted for [role].
-  Future<List<Patient>> fetchPatientsForRole(StaffRole role) async {
-    final field = role == StaffRole.billing
-        ? 'listBillingPatients'
-        : 'fetchPatients';
-    final doc = 'query Fetch { $field }';
-    final data = await _client.query(field, doc);
-    if (data is! List) return const [];
-    return data
-        .whereType<Map<String, dynamic>>()
-        .map(Patient.fromJson)
-        .toList();
+  /// Fetches a paginated list of patients using the endpoint permitted for [role].
+  Future<PagedResult<Patient>> fetchPatientsForRole(
+    StaffRole role, {
+    int limit = 20,
+    String? nextToken,
+    String? search,
+  }) async {
+    if (role == StaffRole.billing) {
+      const doc = r'''
+        query ListBilling($limit: Int, $nextToken: String) {
+          listBillingPatients(limit: $limit, nextToken: $nextToken)
+        }
+      ''';
+      final data =
+          await _client.query(
+                'listBillingPatients',
+                doc,
+                variables: {'limit': limit, 'nextToken': nextToken},
+              )
+              as Map<String, dynamic>;
+      final rawItems = (data['items'] as List?) ?? const [];
+      return PagedResult(
+        items: rawItems
+            .whereType<Map<String, dynamic>>()
+            .map(Patient.fromJson)
+            .toList(),
+        nextToken: data['nextToken'] as String?,
+      );
+    }
+
+    const doc = r'''
+      query FetchPatients($limit: Int, $nextToken: String, $search: String) {
+        fetchPatients(limit: $limit, nextToken: $nextToken, search: $search)
+      }
+    ''';
+    final data =
+        await _client.query(
+              'fetchPatients',
+              doc,
+              variables: {
+                'limit': limit,
+                'nextToken': nextToken,
+                'search': search,
+              },
+            )
+            as Map<String, dynamic>;
+    final rawItems = (data['items'] as List?) ?? const [];
+    return PagedResult(
+      items: rawItems
+          .whereType<Map<String, dynamic>>()
+          .map(Patient.fromJson)
+          .toList(),
+      nextToken: data['nextToken'] as String?,
+    );
   }
 
-  /// Registers a new patient and optionally adds them to today's queue.
+  /// Registers a new patient and optionally adds them to today's IST queue.
   Future<void> registerPatient({
     required String name,
     required int age,
@@ -79,7 +121,74 @@ class PatientRepository {
     );
   }
 
-  /// Records or withdraws a patient's consent ('Photo' or 'Treatment').
+  /// Updates an existing patient's demographics, allergies, and medical/skin history.
+  Future<Patient> editPatient({
+    required String patientId,
+    required String name,
+    required int age,
+    required String phone,
+    required String allergies,
+    String? medicalHistory,
+    String? currentMedicines,
+    String? keloidHistory,
+    String? scars,
+    String? recentTanning,
+    String? photosensitisingMeds,
+    String? abhaId,
+  }) async {
+    const doc = r'''
+      mutation EditPatient(
+        $patientId: String!,
+        $name: String,
+        $age: Int,
+        $phone: String,
+        $allergies: String,
+        $medicalHistory: String,
+        $currentMedicines: String,
+        $keloidHistory: String,
+        $scars: String,
+        $recentTanning: String,
+        $photosensitisingMeds: String,
+        $abhaId: String
+      ) {
+        editPatient(
+          patientId: $patientId,
+          name: $name,
+          age: $age,
+          phone: $phone,
+          allergies: $allergies,
+          medicalHistory: $medicalHistory,
+          currentMedicines: $currentMedicines,
+          keloidHistory: $keloidHistory,
+          scars: $scars,
+          recentTanning: $recentTanning,
+          photosensitisingMeds: $photosensitisingMeds,
+          abhaId: $abhaId
+        )
+      }
+    ''';
+    final data = await _client.mutate(
+      'editPatient',
+      doc,
+      variables: {
+        'patientId': patientId,
+        'name': name,
+        'age': age,
+        'phone': phone,
+        'allergies': allergies,
+        'medicalHistory': medicalHistory,
+        'currentMedicines': currentMedicines,
+        'keloidHistory': keloidHistory,
+        'scars': scars,
+        'recentTanning': recentTanning,
+        'photosensitisingMeds': photosensitisingMeds,
+        'abhaId': abhaId,
+      },
+    );
+    return Patient.fromJson(data as Map<String, dynamic>);
+  }
+
+  /// Records or withdraws a patient's consent ('Photo', 'Treatment', 'WhatsApp', 'SMS').
   Future<void> recordConsent({
     required String patientId,
     required String type,

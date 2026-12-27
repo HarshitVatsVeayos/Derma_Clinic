@@ -61,7 +61,23 @@ const schema = a
         allergies: a.string(),
         medicalHistory: a.string(),
         currentMedicines: a.string(),
+        keloidHistory: a.string(),
+        scars: a.string(),
+        recentTanning: a.string(),
+        photosensitisingMeds: a.string(),
+        abhaId: a.string(),
         isArchived: a.boolean().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    Appointment: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        patientId: a.string().required(),
+        appointmentDate: a.string().required(),
+        appointmentTime: a.string().required(),
+        status: a.string().required(),
       })
       .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
 
@@ -280,6 +296,11 @@ const schema = a
         allergies: a.string(),
         medicalHistory: a.string(),
         currentMedicines: a.string(),
+        keloidHistory: a.string(),
+        scars: a.string(),
+        recentTanning: a.string(),
+        photosensitisingMeds: a.string(),
+        abhaId: a.string(),
       })
       .returns(a.json())
       .authorization((allow) => [allow.authenticated()])
@@ -287,12 +308,21 @@ const schema = a
 
     fetchPatients: a
       .query()
+      .arguments({
+        limit: a.integer(),
+        nextToken: a.string(),
+        search: a.string(),
+      })
       .returns(a.json())
       .authorization((allow) => [allow.authenticated()])
       .handler(a.handler.function(apiHandler)),
 
     listBillingPatients: a
       .query()
+      .arguments({
+        limit: a.integer(),
+        nextToken: a.string(),
+      })
       .returns(a.json())
       .authorization((allow) => [allow.authenticated()])
       .handler(a.handler.function(apiHandler)),
@@ -310,6 +340,36 @@ const schema = a
 
     fetchQueue: a
       .query()
+      .arguments({
+        limit: a.integer(),
+        nextToken: a.string(),
+      })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(apiHandler)),
+
+    bookAppointment: a
+      .mutation()
+      .arguments({
+        patientId: a.string().required(),
+        appointmentDate: a.string().required(),
+        appointmentTime: a.string().required(),
+      })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(apiHandler)),
+
+    fetchAppointments: a
+      .query()
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(apiHandler)),
+
+    checkInAppointment: a
+      .mutation()
+      .arguments({
+        appointmentId: a.string().required(),
+      })
       .returns(a.json())
       .authorization((allow) => [allow.authenticated()])
       .handler(a.handler.function(apiHandler)),

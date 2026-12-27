@@ -1,8 +1,8 @@
 // File: lib/features/patients/presentation/patients_page.dart
-// Purpose: Patient registration, directory (role-scoped), and consent actions
-// with loading, empty, error, and offline states.
-// Used by: app_router.dart (/patients).
-// Security note: Billing sees only name, phone, and patientCode; cannot register.
+// Purpose: Patient registration (10-digit mobile & age 0-120 validation),
+// search, paginated directory, and edit/history/consent sheet trigger.
+// Used by: app_router.dart (/patients), consultation_page.dart, photos_page.dart.
+// Security note: Billing sees only name, phone, and patientCode; cannot register or edit.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,15 +13,19 @@ import '../../auth/presentation/auth_controller.dart';
 import '../../queue/presentation/queue_page.dart';
 import '../data/patient_repository.dart';
 import '../domain/patient.dart';
+import 'patient_edit_sheet.dart';
 
-/// Loads patients for the current user's role.
-final patientsListProvider = FutureProvider<List<Patient>>((ref) {
+/// Convenience provider returning the first page of patients for dropdown selectors.
+final patientsListProvider = FutureProvider<List<Patient>>((ref) async {
   final user = ref.watch(authControllerProvider).user;
-  if (user == null) return Future.value(const []);
-  return ref.watch(patientRepositoryProvider).fetchPatientsForRole(user.role);
+  if (user == null) return const [];
+  final res = await ref
+      .watch(patientRepositoryProvider)
+      .fetchPatientsForRole(user.role, limit: 50);
+  return res.items;
 });
 
-/// Patients screen (register + directory + photo consent shortcut).
+/// Patients screen with search, registration, pagination, and edit sheet.
 class PatientsPage extends ConsumerStatefulWidget {
   const PatientsPage({super.key});
 
@@ -35,9 +39,22 @@ class _PatientsPageState extends ConsumerState<PatientsPage> {
   final _phoneCtrl = TextEditingController();
   final _allergiesCtrl = TextEditingController();
   final _timeCtrl = TextEditingController(text: '11:00');
+  final _searchCtrl = TextEditingController();
+
   String _sex = 'F';
   String _skin = 'III';
   bool _saving = false;
+  bool _loading = true;
+  bool _loadingMore = false;
+  String? _error;
+  List<Patient> _patients = [];
+  String? _nextToken;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadFirstPage());
+  }
 
   @override
   void dispose() {
@@ -46,17 +63,83 @@ class _PatientsPageState extends ConsumerState<PatientsPage> {
     _phoneCtrl.dispose();
     _allergiesCtrl.dispose();
     _timeCtrl.dispose();
+    _searchCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadFirstPage() async {
+    final user = ref.read(authControllerProvider).user;
+    if (user == null) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final res = await ref
+          .read(patientRepositoryProvider)
+          .fetchPatientsForRole(
+            user.role,
+            limit: 15,
+            search: _searchCtrl.text.trim().isEmpty
+                ? null
+                : _searchCtrl.text.trim(),
+          );
+      if (mounted) {
+        setState(() {
+          _patients = res.items;
+          _nextToken = res.nextToken;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _loadMore() async {
+    final user = ref.read(authControllerProvider).user;
+    if (user == null || _nextToken == null || _loadingMore) return;
+    setState(() => _loadingMore = true);
+    try {
+      final res = await ref
+          .read(patientRepositoryProvider)
+          .fetchPatientsForRole(
+            user.role,
+            limit: 15,
+            nextToken: _nextToken,
+            search: _searchCtrl.text.trim().isEmpty
+                ? null
+                : _searchCtrl.text.trim(),
+          );
+      if (mounted) {
+        setState(() {
+          _patients = [..._patients, ...res.items];
+          _nextToken = res.nextToken;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _loadingMore = false);
+    }
   }
 
   Future<void> _register() async {
     final age = int.tryParse(_ageCtrl.text.trim());
-    if (_nameCtrl.text.trim().isEmpty || age == null || age < 0 || age > 120) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Enter a valid patient name and age (0-120).'),
-        ),
-      );
+    final err = PatientValidator.validate(
+      name: _nameCtrl.text,
+      phone: _phoneCtrl.text,
+      age: age,
+    );
+    if (err != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
       return;
     }
 
@@ -66,7 +149,7 @@ class _PatientsPageState extends ConsumerState<PatientsPage> {
           .read(patientRepositoryProvider)
           .registerPatient(
             name: _nameCtrl.text.trim(),
-            age: age,
+            age: age!,
             sex: _sex,
             skinType: _skin,
             allergies: _allergiesCtrl.text.trim(),
@@ -78,11 +161,14 @@ class _PatientsPageState extends ConsumerState<PatientsPage> {
       _phoneCtrl.clear();
       _allergiesCtrl.clear();
       ref.invalidate(patientsListProvider);
-      ref.invalidate(queueListProvider);
+      ref.invalidate(queueControllerProvider);
+      await _loadFirstPage();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Patient registered and added to queue.'),
+            content: Text(
+              'Patient registered and added to today\'s IST queue.',
+            ),
           ),
         );
       }
@@ -97,14 +183,27 @@ class _PatientsPageState extends ConsumerState<PatientsPage> {
     }
   }
 
+  void _openEdit(Patient p) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => PatientEditSheet(
+        patient: p,
+        onSaved: () {
+          ref.invalidate(patientsListProvider);
+          _loadFirstPage();
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(authControllerProvider).user;
-    final asyncPatients = ref.watch(patientsListProvider);
     final canRegister = user?.role != StaffRole.billing;
 
     return RefreshIndicator(
-      onRefresh: () async => ref.invalidate(patientsListProvider),
+      onRefresh: _loadFirstPage,
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -114,15 +213,34 @@ class _PatientsPageState extends ConsumerState<PatientsPage> {
               context,
             ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
           ),
-          const SizedBox(height: 4),
           Text(
             canRegister
-                ? 'Register once, then add to the queue'
+                ? 'Register, search, edit history, consent & queue'
                 : 'Billing directory (name, phone, ID only)',
             style: Theme.of(context).textTheme.bodySmall,
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           if (canRegister) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _searchCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Search patient by name, mobile, or ID',
+                      prefixIcon: Icon(Icons.search),
+                    ),
+                    onSubmitted: (_) => _loadFirstPage(),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                ElevatedButton(
+                  onPressed: _loadFirstPage,
+                  child: const Text('Search'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
@@ -135,13 +253,13 @@ class _PatientsPageState extends ConsumerState<PatientsPage> {
                         fontWeight: FontWeight.w800,
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
                     Wrap(
-                      spacing: 12,
-                      runSpacing: 12,
+                      spacing: 10,
+                      runSpacing: 10,
                       children: [
                         SizedBox(
-                          width: 220,
+                          width: 200,
                           child: TextField(
                             controller: _nameCtrl,
                             decoration: const InputDecoration(
@@ -150,7 +268,7 @@ class _PatientsPageState extends ConsumerState<PatientsPage> {
                           ),
                         ),
                         SizedBox(
-                          width: 110,
+                          width: 90,
                           child: TextField(
                             controller: _ageCtrl,
                             keyboardType: TextInputType.number,
@@ -158,7 +276,7 @@ class _PatientsPageState extends ConsumerState<PatientsPage> {
                           ),
                         ),
                         SizedBox(
-                          width: 110,
+                          width: 100,
                           child: DropdownButtonFormField<String>(
                             value: _sex,
                             decoration: const InputDecoration(labelText: 'Sex'),
@@ -174,11 +292,11 @@ class _PatientsPageState extends ConsumerState<PatientsPage> {
                           ),
                         ),
                         SizedBox(
-                          width: 150,
+                          width: 140,
                           child: DropdownButtonFormField<String>(
                             value: _skin,
                             decoration: const InputDecoration(
-                              labelText: 'Fitzpatrick skin',
+                              labelText: 'Skin type',
                             ),
                             items: ['I', 'II', 'III', 'IV', 'V', 'VI']
                                 .map(
@@ -193,7 +311,7 @@ class _PatientsPageState extends ConsumerState<PatientsPage> {
                           ),
                         ),
                         SizedBox(
-                          width: 180,
+                          width: 170,
                           child: TextField(
                             controller: _phoneCtrl,
                             keyboardType: TextInputType.phone,
@@ -203,7 +321,7 @@ class _PatientsPageState extends ConsumerState<PatientsPage> {
                           ),
                         ),
                         SizedBox(
-                          width: 200,
+                          width: 180,
                           child: TextField(
                             controller: _allergiesCtrl,
                             decoration: const InputDecoration(
@@ -212,7 +330,7 @@ class _PatientsPageState extends ConsumerState<PatientsPage> {
                           ),
                         ),
                         SizedBox(
-                          width: 120,
+                          width: 110,
                           child: TextField(
                             controller: _timeCtrl,
                             decoration: const InputDecoration(
@@ -222,7 +340,7 @@ class _PatientsPageState extends ConsumerState<PatientsPage> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 12),
                     ElevatedButton(
                       onPressed: _saving ? null : _register,
                       child: Text(
@@ -233,23 +351,19 @@ class _PatientsPageState extends ConsumerState<PatientsPage> {
                 ),
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
           ],
-          asyncPatients.when(
-            loading: () => const LoadingView(message: 'Loading patients...'),
-            error: (err, _) => ErrorView(
-              message: err.toString().replaceFirst('Exception: ', ''),
-              onRetry: () => ref.invalidate(patientsListProvider),
-            ),
-            data: (patients) {
-              if (patients.isEmpty) {
-                return const EmptyView(
-                  message: 'No patients registered in this clinic yet.',
-                );
-              }
-              return Card(
-                child: Column(
-                  children: patients.map((p) {
+          if (_loading)
+            const LoadingView(message: 'Loading patients...')
+          else if (_error != null)
+            ErrorView(message: _error!, onRetry: _loadFirstPage)
+          else if (_patients.isEmpty)
+            const EmptyView(message: 'No matching patients found.')
+          else
+            Card(
+              child: Column(
+                children: [
+                  ..._patients.map((p) {
                     final details = p.age != null
                         ? '${p.patientCode} • Age ${p.age} ${p.sex ?? ''} • Skin ${p.fitzpatrickSkinType ?? '-'} • Allergies: ${p.allergies ?? 'None'}'
                         : '${p.patientCode} • Mobile: ${p.phone}';
@@ -264,12 +378,28 @@ class _PatientsPageState extends ConsumerState<PatientsPage> {
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                       subtitle: Text(details),
+                      trailing: canRegister
+                          ? IconButton(
+                              tooltip: 'Edit & Consent',
+                              icon: const Icon(Icons.edit_outlined),
+                              onPressed: () => _openEdit(p),
+                            )
+                          : null,
                     );
-                  }).toList(),
-                ),
-              );
-            },
-          ),
+                  }),
+                  if (_nextToken != null)
+                    Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: OutlinedButton(
+                        onPressed: _loadingMore ? null : _loadMore,
+                        child: Text(
+                          _loadingMore ? 'Loading...' : 'Load more patients',
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
         ],
       ),
     );

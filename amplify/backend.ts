@@ -97,6 +97,7 @@ backend.apiHandler.addEnvironment('USER_POOL_ID', backend.auth.resources.userPoo
 backend.apiHandler.addEnvironment('CLINIC_TABLE', tables.Clinic.tableName);
 backend.apiHandler.addEnvironment('STAFF_TABLE', tables.Staff.tableName);
 backend.apiHandler.addEnvironment('PATIENT_TABLE', tables.Patient.tableName);
+backend.apiHandler.addEnvironment('APPOINTMENT_TABLE', tables.Appointment.tableName);
 backend.apiHandler.addEnvironment('QUEUE_TABLE', tables.QueueEntry.tableName);
 backend.apiHandler.addEnvironment('VISIT_TABLE', tables.Visit.tableName);
 backend.apiHandler.addEnvironment('LESION_PIN_TABLE', tables.LesionPin.tableName);

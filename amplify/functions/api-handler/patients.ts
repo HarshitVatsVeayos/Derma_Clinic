@@ -1,11 +1,11 @@
 /**
  * File: amplify/functions/api-handler/patients.ts
- * Purpose: Handles Patient registration/profile/billing projection, Today's Queue,
- * and Patient Consent records with strict clinic isolation.
- * Used by: amplify/functions/api-handler/handler.ts.
+ * Purpose: Handles Patient registration/editing/skin history, paginated lists,
+ * Consent, and Today's IST Queue (with duplicate prevention and status transitions).
+ * Used by: amplify/functions/api-handler/handler.ts and appointments.ts.
  * Security note:
  * - Admin is denied all access to Patient, QueueEntry, and Consent PHI.
- * - Billing reads patients only via listBillingPatients (projects id, patientCode, name, phone).
+ * - Billing reads patients only via listBillingPatients (id, patientCode, name, phone).
  * - Never logs patient names or phone numbers.
  */
 
@@ -17,15 +17,35 @@ import {
   CallerContext,
   ddb,
   requireRole,
+  todayIst,
   writeAuditLog,
 } from '../shared/auth-context';
 
+function decodeNextToken(token: unknown): Record<string, unknown> | undefined {
+  if (typeof token !== 'string' || !token.trim()) return undefined;
+  try {
+    return JSON.parse(Buffer.from(token, 'base64').toString('utf8')) as Record<string, unknown>;
+  } catch {
+    throw new Error('ValidationError: Invalid pagination token.');
+  }
+}
+
+function encodeNextToken(key: Record<string, unknown> | undefined): string | null {
+  if (!key) return null;
+  return Buffer.from(JSON.stringify(key), 'utf8').toString('base64');
+}
+
+function validatePhoneAndAge(phone: string, age: number): void {
+  if (phone && !/^\d{10}$/.test(phone)) {
+    throw new Error('ValidationError: Mobile number must be 10 digits.');
+  }
+  if (!Number.isInteger(age) || age < 0 || age > 120) {
+    throw new Error('ValidationError: Age must be between 0 and 120.');
+  }
+}
+
 /**
- * Registers a new patient in the caller's clinic and optionally adds them to today's queue.
- *
- * @param caller - Verified CallerContext (Doctor, Reception, Assistant).
- * @param args - { name, age, sex, fitzpatrickSkinType, allergies?, phone?, visitTime? }.
- * @returns { patient, queueEntry? }.
+ * Registers a new patient in the caller's clinic and optionally adds them to today's IST queue.
  */
 export async function registerPatient(caller: CallerContext, args: Record<string, unknown>) {
   requireRole(caller, ['Doctor', 'Reception', 'Assistant']);
@@ -42,14 +62,8 @@ export async function registerPatient(caller: CallerContext, args: Record<string
   }
 
   const age = typeof args.age === 'number' ? args.age : Number(args.age);
-  if (!Number.isInteger(age) || age < 0 || age > 120) {
-    throw new Error('ValidationError: age must be an integer between 0 and 120.');
-  }
-
   const phone = typeof args.phone === 'string' ? args.phone.trim() : '';
-  if (phone && !/^\d{10}$/.test(phone)) {
-    throw new Error('ValidationError: phone must be 10 digits.');
-  }
+  validatePhoneAndAge(phone, age);
 
   const patientId = randomUUID();
   const now = new Date().toISOString();
@@ -64,9 +78,16 @@ export async function registerPatient(caller: CallerContext, args: Record<string
     age,
     sex,
     fitzpatrickSkinType: skin,
-    allergies: typeof args.allergies === 'string' && args.allergies.trim() ? args.allergies.trim() : 'None',
+    allergies:
+      typeof args.allergies === 'string' && args.allergies.trim() ? args.allergies.trim() : 'None',
     medicalHistory: typeof args.medicalHistory === 'string' ? args.medicalHistory.trim() : '',
     currentMedicines: typeof args.currentMedicines === 'string' ? args.currentMedicines.trim() : '',
+    keloidHistory: typeof args.keloidHistory === 'string' ? args.keloidHistory.trim() : '',
+    scars: typeof args.scars === 'string' ? args.scars.trim() : '',
+    recentTanning: typeof args.recentTanning === 'string' ? args.recentTanning.trim() : '',
+    photosensitisingMeds:
+      typeof args.photosensitisingMeds === 'string' ? args.photosensitisingMeds.trim() : '',
+    abhaId: typeof args.abhaId === 'string' ? args.abhaId.trim() : '',
     isArchived: false,
     createdAt: now,
     updatedAt: now,
@@ -84,11 +105,7 @@ export async function registerPatient(caller: CallerContext, args: Record<string
 }
 
 /**
- * Updates patient demographics (and clinical history for Doctor/Assistant only).
- *
- * @param caller - Verified CallerContext (Doctor, Reception, Assistant).
- * @param args - { patientId, name?, age?, phone?, allergies?, medicalHistory?, currentMedicines? }.
- * @returns Updated Patient record.
+ * Updates patient demographics, allergies, and medical/skin history.
  */
 export async function updatePatient(caller: CallerContext, args: Record<string, unknown>) {
   requireRole(caller, ['Doctor', 'Reception', 'Assistant']);
@@ -102,24 +119,42 @@ export async function updatePatient(caller: CallerContext, args: Record<string, 
   }
   assertSameClinic(caller, existing.Item.clinicId as string);
 
+  const nextPhone =
+    typeof args.phone === 'string' ? args.phone.trim() : ((existing.Item.phone as string) ?? '');
+  const nextAge =
+    args.age !== undefined
+      ? typeof args.age === 'number'
+        ? args.age
+        : Number(args.age)
+      : (existing.Item.age as number);
+  validatePhoneAndAge(nextPhone, nextAge);
+
+  const strOrKeep = (val: unknown, prev: unknown) =>
+    typeof val === 'string' ? val.trim() : ((prev as string) ?? '');
+
   const now = new Date().toISOString();
   const updated = {
     ...existing.Item,
     name: typeof args.name === 'string' && args.name.trim() ? args.name.trim() : existing.Item.name,
-    phone: typeof args.phone === 'string' ? args.phone.trim() : existing.Item.phone,
-    age: typeof args.age === 'number' && Number.isInteger(args.age) ? args.age : existing.Item.age,
+    phone: nextPhone,
+    age: nextAge,
     allergies:
       typeof args.allergies === 'string' && args.allergies.trim()
         ? args.allergies.trim()
         : existing.Item.allergies,
+    keloidHistory: strOrKeep(args.keloidHistory, existing.Item.keloidHistory),
+    scars: strOrKeep(args.scars, existing.Item.scars),
+    recentTanning: strOrKeep(args.recentTanning, existing.Item.recentTanning),
+    photosensitisingMeds: strOrKeep(args.photosensitisingMeds, existing.Item.photosensitisingMeds),
+    abhaId: strOrKeep(args.abhaId, existing.Item.abhaId),
     // Reception cannot overwrite clinical medicalHistory or currentMedicines.
     medicalHistory:
-      caller.role !== 'Reception' && typeof args.medicalHistory === 'string'
-        ? args.medicalHistory.trim()
+      caller.role !== 'Reception'
+        ? strOrKeep(args.medicalHistory, existing.Item.medicalHistory)
         : existing.Item.medicalHistory,
     currentMedicines:
-      caller.role !== 'Reception' && typeof args.currentMedicines === 'string'
-        ? args.currentMedicines.trim()
+      caller.role !== 'Reception'
+        ? strOrKeep(args.currentMedicines, existing.Item.currentMedicines)
         : existing.Item.currentMedicines,
     updatedAt: now,
   };
@@ -130,13 +165,12 @@ export async function updatePatient(caller: CallerContext, args: Record<string, 
 }
 
 /**
- * Lists patients in the caller's clinic (Doctor, Reception, Assistant).
- *
- * @param caller - Verified CallerContext.
- * @returns Array of Patient records scoped to caller.clinicId.
+ * Lists patients in the caller's clinic with pagination and optional search.
  */
-export async function listPatients(caller: CallerContext) {
+export async function listPatients(caller: CallerContext, args: Record<string, unknown> = {}) {
   requireRole(caller, ['Doctor', 'Reception', 'Assistant']);
+  const limit = typeof args.limit === 'number' && args.limit > 0 ? Math.min(args.limit, 50) : 20;
+  const exclusiveStartKey = decodeNextToken(args.nextToken);
 
   const res = await ddb.send(
     new QueryCommand({
@@ -144,24 +178,35 @@ export async function listPatients(caller: CallerContext) {
       IndexName: 'byClinic',
       KeyConditionExpression: 'clinicId = :cid',
       ExpressionAttributeValues: { ':cid': caller.clinicId },
+      Limit: limit,
+      ExclusiveStartKey: exclusiveStartKey,
     })
   );
-  const items = res.Items ?? [];
-  // Strip clinical history fields for Reception.
-  if (caller.role === 'Reception') {
-    return items.map(({ medicalHistory: _m, currentMedicines: _c, ...rest }) => rest);
+
+  let items = res.Items ?? [];
+  if (typeof args.search === 'string' && args.search.trim()) {
+    const q = args.search.trim().toLowerCase();
+    items = items.filter(
+      (p) =>
+        String(p.name ?? '').toLowerCase().includes(q) ||
+        String(p.phone ?? '').includes(q) ||
+        String(p.patientCode ?? '').toLowerCase().includes(q)
+    );
   }
-  return items;
+  if (caller.role === 'Reception') {
+    items = items.map(({ medicalHistory: _m, currentMedicines: _c, ...rest }) => rest);
+  }
+
+  return { items, nextToken: encodeNextToken(res.LastEvaluatedKey) };
 }
 
 /**
- * Returns minimal patient identity fields for Billing (only id, patientCode, name, phone).
- *
- * @param caller - Verified CallerContext (Billing, Doctor, Reception).
- * @returns Array of projected patient records without clinical PHI.
+ * Returns paginated minimal patient identity fields for Billing (id, patientCode, name, phone only).
  */
-export async function listBillingPatients(caller: CallerContext) {
+export async function listBillingPatients(caller: CallerContext, args: Record<string, unknown> = {}) {
   requireRole(caller, ['Billing', 'Doctor', 'Reception']);
+  const limit = typeof args.limit === 'number' && args.limit > 0 ? Math.min(args.limit, 50) : 20;
+  const exclusiveStartKey = decodeNextToken(args.nextToken);
 
   const res = await ddb.send(
     new QueryCommand({
@@ -171,17 +216,15 @@ export async function listBillingPatients(caller: CallerContext) {
       ProjectionExpression: 'id, clinicId, patientCode, #n, phone',
       ExpressionAttributeNames: { '#n': 'name' },
       ExpressionAttributeValues: { ':cid': caller.clinicId },
+      Limit: limit,
+      ExclusiveStartKey: exclusiveStartKey,
     })
   );
-  return res.Items ?? [];
+  return { items: res.Items ?? [], nextToken: encodeNextToken(res.LastEvaluatedKey) };
 }
 
 /**
- * Adds a patient in the caller's clinic to today's visit queue.
- *
- * @param caller - Verified CallerContext (Doctor, Reception, Assistant).
- * @param args - { patientId, visitTime, ownershipMode? }.
- * @returns Created QueueEntry record.
+ * Adds a patient to today's IST queue, preventing duplicate active entries.
  */
 export async function addToQueue(caller: CallerContext, args: Record<string, unknown>) {
   requireRole(caller, ['Doctor', 'Reception', 'Assistant']);
@@ -197,9 +240,9 @@ export async function addToQueue(caller: CallerContext, args: Record<string, unk
   assertSameClinic(caller, pRes.Item.clinicId as string);
 
   const now = new Date().toISOString();
-  const visitDate = now.slice(0, 10);
+  const visitDate = todayIst();
 
-  // Count existing entries today in this clinic to assign next tokenNumber.
+  // Fetch today's IST queue entries for this clinic to check duplicates and assign tokenNumber.
   const existingQ = await ddb.send(
     new QueryCommand({
       TableName: process.env.QUEUE_TABLE!,
@@ -210,12 +253,20 @@ export async function addToQueue(caller: CallerContext, args: Record<string, unk
     })
   );
 
+  const todaysItems = existingQ.Items ?? [];
+  const duplicate = todaysItems.some(
+    (q) => q.patientId === patientId && q.status !== 'Done'
+  );
+  if (duplicate) {
+    throw new Error('Conflict: Patient is already in today\'s queue.');
+  }
+
   const entryId = randomUUID();
   const entry = {
     id: entryId,
     clinicId: caller.clinicId,
     patientId,
-    tokenNumber: (existingQ.Items?.length ?? 0) + 1,
+    tokenNumber: todaysItems.length + 1,
     visitDate,
     visitTime,
     status: 'Waiting',
@@ -230,31 +281,32 @@ export async function addToQueue(caller: CallerContext, args: Record<string, unk
 }
 
 /**
- * Lists queue entries for the caller's clinic.
- *
- * @param caller - Verified CallerContext (Doctor, Reception, Assistant, Billing).
- * @returns Array of QueueEntry records.
+ * Lists today's IST queue entries for the caller's clinic (resets automatically at midnight IST).
  */
-export async function listQueue(caller: CallerContext) {
+export async function listQueue(caller: CallerContext, args: Record<string, unknown> = {}) {
   requireRole(caller, ['Doctor', 'Reception', 'Assistant', 'Billing']);
+  const limit = typeof args.limit === 'number' && args.limit > 0 ? Math.min(args.limit, 50) : 25;
+  const exclusiveStartKey = decodeNextToken(args.nextToken);
+  const visitDate = todayIst();
+
   const res = await ddb.send(
     new QueryCommand({
       TableName: process.env.QUEUE_TABLE!,
       IndexName: 'byClinic',
       KeyConditionExpression: 'clinicId = :cid',
-      ExpressionAttributeValues: { ':cid': caller.clinicId },
+      FilterExpression: 'visitDate = :vd',
+      ExpressionAttributeValues: { ':cid': caller.clinicId, ':vd': visitDate },
+      Limit: limit,
+      ExclusiveStartKey: exclusiveStartKey,
     })
   );
-  return res.Items ?? [];
+  return { items: res.Items ?? [], nextToken: encodeNextToken(res.LastEvaluatedKey) };
 }
 
 /**
  * Updates QueueEntry status (Waiting -> InConsultation -> Done, or Reopen).
- * Note: Reopening a QueueEntry NEVER unlocks a Finalised Visit.
- *
- * @param caller - Verified CallerContext (Doctor, Reception, Assistant).
- * @param args - { queueEntryId, status }.
- * @returns Updated QueueEntry.
+ * When moving one entry to InConsultation, any other active InConsultation entry
+ * for today (IST) returns to Waiting. Reopening never unlocks a Finalised Visit.
  */
 export async function updateQueueStatus(caller: CallerContext, args: Record<string, unknown>) {
   requireRole(caller, ['Doctor', 'Reception', 'Assistant']);
@@ -274,6 +326,38 @@ export async function updateQueueStatus(caller: CallerContext, args: Record<stri
   assertSameClinic(caller, existing.Item.clinicId as string);
 
   const now = new Date().toISOString();
+
+  // Keep at most one patient InConsultation at a time per clinic (matching reference.html).
+  if (status === 'InConsultation') {
+    const active = await ddb.send(
+      new QueryCommand({
+        TableName: process.env.QUEUE_TABLE!,
+        IndexName: 'byClinic',
+        KeyConditionExpression: 'clinicId = :cid',
+        FilterExpression: 'visitDate = :vd AND #s = :inc',
+        ExpressionAttributeNames: { '#s': 'status' },
+        ExpressionAttributeValues: {
+          ':cid': caller.clinicId,
+          ':vd': todayIst(),
+          ':inc': 'InConsultation',
+        },
+      })
+    );
+    for (const other of active.Items ?? []) {
+      if (other.id !== queueEntryId) {
+        await ddb.send(
+          new UpdateCommand({
+            TableName: process.env.QUEUE_TABLE!,
+            Key: { id: other.id },
+            UpdateExpression: 'SET #s = :w, updatedAt = :u',
+            ExpressionAttributeNames: { '#s': 'status' },
+            ExpressionAttributeValues: { ':w': 'Waiting', ':u': now },
+          })
+        );
+      }
+    }
+  }
+
   await ddb.send(
     new UpdateCommand({
       TableName: process.env.QUEUE_TABLE!,
@@ -296,10 +380,6 @@ export async function updateQueueStatus(caller: CallerContext, args: Record<stri
 
 /**
  * Records or withdraws a patient's Consent (Photo, Treatment, WhatsApp, SMS).
- *
- * @param caller - Verified CallerContext (Doctor, Reception, Assistant).
- * @param args - { patientId, type, granted }.
- * @returns Created/updated Consent record.
  */
 export async function recordConsent(caller: CallerContext, args: Record<string, unknown>) {
   requireRole(caller, ['Doctor', 'Reception', 'Assistant']);

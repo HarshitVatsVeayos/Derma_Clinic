@@ -1,9 +1,8 @@
 // File: lib/features/queue/presentation/queue_page.dart
-// Purpose: Today's visit queue screen (default landing screen after login).
-// Supports Reception-led / Doctor-led toggle and status actions, with loading,
-// empty, error, and offline states.
+// Purpose: Today's IST visit queue (auto-resets by date in IST), status changes
+// (Waiting / InConsultation / Done / Reopen), pagination, and Appointments check-in.
 // Used by: app_router.dart (/queue).
-// Security note: Never calls AWS directly; uses queueRepositoryProvider.
+// Security note: Never calls AWS directly; uses QueueRepository.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,12 +14,22 @@ import '../../auth/presentation/auth_controller.dart';
 import '../data/queue_repository.dart';
 import '../domain/queue_entry.dart';
 
-/// Loads the clinic's today queue via [QueueRepository].
-final queueListProvider = FutureProvider<List<QueueEntry>>((ref) {
-  return ref.watch(queueRepositoryProvider).fetchQueue();
+/// Loads booked appointments via [QueueRepository].
+final appointmentsProvider = FutureProvider<List<Appointment>>((ref) {
+  final user = ref.watch(authControllerProvider).user;
+  if (user == null || user.role == StaffRole.billing) {
+    return Future.value(const []);
+  }
+  return ref.watch(queueRepositoryProvider).fetchAppointments();
 });
 
-/// Today's visit queue screen.
+/// Loads the first page of today's IST queue via [QueueRepository].
+final queueControllerProvider = FutureProvider<List<QueueEntry>>((ref) async {
+  final res = await ref.watch(queueRepositoryProvider).fetchQueue(limit: 25);
+  return res.items;
+});
+
+/// Today's IST visit queue and appointments check-in screen.
 class QueuePage extends ConsumerStatefulWidget {
   const QueuePage({super.key});
 
@@ -38,7 +47,24 @@ class _QueuePageState extends ConsumerState<QueuePage> {
       await ref
           .read(queueRepositoryProvider)
           .updateStatus(queueEntryId: id, status: status);
-      ref.invalidate(queueListProvider);
+      ref.invalidate(queueControllerProvider);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _checkIn(String appointmentId) async {
+    setState(() => _busy = true);
+    try {
+      await ref.read(queueRepositoryProvider).checkInAppointment(appointmentId);
+      ref.invalidate(queueControllerProvider);
+      ref.invalidate(appointmentsProvider);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -53,12 +79,16 @@ class _QueuePageState extends ConsumerState<QueuePage> {
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(authControllerProvider).user;
-    final asyncQueue = ref.watch(queueListProvider);
+    final asyncQueue = ref.watch(queueControllerProvider);
+    final asyncAppts = ref.watch(appointmentsProvider);
     final isDoctor = user?.role == StaffRole.doctor;
     final canMutate = user?.role != StaffRole.billing;
 
     return RefreshIndicator(
-      onRefresh: () async => ref.invalidate(queueListProvider),
+      onRefresh: () async {
+        ref.invalidate(queueControllerProvider);
+        ref.invalidate(appointmentsProvider);
+      },
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -78,7 +108,7 @@ class _QueuePageState extends ConsumerState<QueuePage> {
                     ),
                   ),
                   Text(
-                    '$_ownershipMode ownership',
+                    '${todayIstDate()} (IST) • $_ownershipMode ownership',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],
@@ -113,15 +143,16 @@ class _QueuePageState extends ConsumerState<QueuePage> {
           ),
           const SizedBox(height: 16),
           asyncQueue.when(
-            loading: () => const LoadingView(message: 'Loading visit queue...'),
+            loading: () =>
+                const LoadingView(message: 'Loading today\'s IST queue...'),
             error: (err, _) => ErrorView(
               message: err.toString().replaceFirst('Exception: ', ''),
-              onRetry: () => ref.invalidate(queueListProvider),
+              onRetry: () => ref.invalidate(queueControllerProvider),
             ),
             data: (entries) {
               if (entries.isEmpty) {
                 return EmptyView(
-                  message: 'No patients in today\'s queue yet.',
+                  message: 'No patients in today\'s IST queue yet.',
                   action: canMutate
                       ? ElevatedButton(
                           onPressed: () => context.go('/patients'),
@@ -143,7 +174,7 @@ class _QueuePageState extends ConsumerState<QueuePage> {
                         'Patient ${q.patientId.substring(0, 8)} • ${q.visitTime}',
                       ),
                       subtitle: Text(
-                        'Date: ${q.visitDate} • Status: ${q.status}',
+                        'IST Date: ${q.visitDate} • Status: ${q.status}',
                       ),
                       trailing: _busy || !canMutate
                           ? null
@@ -154,6 +185,52 @@ class _QueuePageState extends ConsumerState<QueuePage> {
               );
             },
           ),
+          if (canMutate) ...[
+            const SizedBox(height: 20),
+            Text(
+              'Appointments',
+              style: Theme.of(
+                context,
+              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 8),
+            asyncAppts.when(
+              loading: () =>
+                  const LoadingView(message: 'Loading appointments...'),
+              error: (err, _) => ErrorView(
+                message: err.toString().replaceFirst('Exception: ', ''),
+                onRetry: () => ref.invalidate(appointmentsProvider),
+              ),
+              data: (appts) {
+                if (appts.isEmpty) {
+                  return const EmptyView(message: 'No booked appointments.');
+                }
+                return Card(
+                  child: Column(
+                    children: appts.map((a) {
+                      return ListTile(
+                        leading: const Icon(
+                          Icons.event_available_outlined,
+                          color: VeayosColors.brandTeal,
+                        ),
+                        title: Text('Patient ${a.patientId.substring(0, 8)}'),
+                        subtitle: Text(
+                          '${a.appointmentDate} at ${a.appointmentTime}',
+                        ),
+                        trailing: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: VeayosColors.brandTeal,
+                          ),
+                          onPressed: _busy ? null : () => _checkIn(a.id),
+                          child: const Text('Check in'),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                );
+              },
+            ),
+          ],
         ],
       ),
     );

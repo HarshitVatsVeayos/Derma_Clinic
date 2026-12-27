@@ -7,6 +7,7 @@
  */
 
 import { getCallerContext } from '../shared/auth-context';
+import { bookAppointment, checkInAppointment, listAppointments } from './appointments';
 import { createBill, listBills, listPayments, recordPayment } from './billing';
 import {
   addVisitAddendum,
@@ -70,15 +71,21 @@ export const handler = async (event: AppSyncEvent) => {
     case 'editPatient':
       return updatePatient(caller, args);
     case 'fetchPatients':
-      return listPatients(caller);
+      return listPatients(caller, args);
     case 'listBillingPatients':
-      return listBillingPatients(caller);
+      return listBillingPatients(caller, args);
     case 'addToQueue':
       return addToQueue(caller, args);
     case 'fetchQueue':
-      return listQueue(caller);
+      return listQueue(caller, args);
     case 'updateQueueStatus':
       return updateQueueStatus(caller, args);
+    case 'bookAppointment':
+      return bookAppointment(caller, args);
+    case 'fetchAppointments':
+      return listAppointments(caller);
+    case 'checkInAppointment':
+      return checkInAppointment(caller, args);
     case 'recordConsent':
       return recordConsent(caller, args);
 

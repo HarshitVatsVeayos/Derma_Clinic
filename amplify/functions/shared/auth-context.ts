@@ -223,3 +223,12 @@ export async function writeAuditLog(
     })
   );
 }
+
+/**
+ * Returns today's calendar date (YYYY-MM-DD) in Indian Standard Time (IST, UTC+05:30).
+ * Used so the daily clinic queue resets at midnight IST rather than UTC.
+ */
+export function todayIst(): string {
+  const istMs = Date.now() + 5.5 * 60 * 60 * 1000;
+  return new Date(istMs).toISOString().slice(0, 10);
+}

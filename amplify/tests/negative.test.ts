@@ -82,11 +82,11 @@ async function runTests() {
   // Discover Clinic B patient ID using Clinic B Doctor, and Clinic A visits using Clinic A Doctor.
   const listPatientsQ = `query { fetchPatients }`;
   const listBRes = await rawGraphQL(gqlUrl, docBToken, listPatientsQ);
-  const clinicBPatients = JSON.parse(listBRes.body.data!.fetchPatients as string) as Array<{ id: string }>;
+  const clinicBPatients = (JSON.parse(listBRes.body.data!.fetchPatients as string) as { items: Array<{ id: string }> }).items;
   const patientBId = clinicBPatients[0].id;
 
   const listARes = await rawGraphQL(gqlUrl, docAToken, listPatientsQ);
-  const clinicAPatients = JSON.parse(listARes.body.data!.fetchPatients as string) as Array<{ id: string }>;
+  const clinicAPatients = (JSON.parse(listARes.body.data!.fetchPatients as string) as { items: Array<{ id: string }> }).items;
   const patientAId = clinicAPatients[0].id;
 
   // Test 1: Signed-out user reads nothing.
@@ -135,21 +135,25 @@ async function runTests() {
 
   // Billing CAN call listBillingPatients and receives only id, clinicId, patientCode, name, phone.
   const bilPatientsRes = await rawGraphQL(gqlUrl, bilAToken, `query { listBillingPatients }`);
-  const bilPatients = JSON.parse(bilPatientsRes.body.data!.listBillingPatients as string) as Array<
-    Record<string, unknown>
-  >;
+  const bilPatients = (JSON.parse(bilPatientsRes.body.data!.listBillingPatients as string) as { items: Array<Record<string, unknown>> }).items;
   assert.ok(bilPatients.length > 0, 'Billing should see Clinic A patients');
   assert.equal(bilPatients[0].allergies, undefined, 'Billing must not receive allergies');
   assert.equal(bilPatients[0].medicalHistory, undefined, 'Billing must not receive medicalHistory');
   console.log('PASS [verified]: Billing patient projection excludes clinical fields');
 
-  // Test 5: Photo upload without consent is rejected even for Doctor.
+  // Test 5: Photo upload without consent is rejected even for Doctor (using a fresh patient with no consent).
+  const freshRes = await rawGraphQL(
+    gqlUrl,
+    docAToken,
+    `mutation { registerPatient(name: "NoConsent Test", age: 25, sex: "F", fitzpatrickSkinType: "III") }`
+  );
+  const freshPatientId = (JSON.parse(freshRes.body.data!.registerPatient as string) as { patient: { id: string } }).patient.id;
   await expectRejected('Doctor requesting photo upload without Consent', () =>
     rawGraphQL(
       gqlUrl,
       docAToken,
       `mutation ($pid: String!) { requestPhotoUploadUrl(patientId: $pid, contentType: "image/jpeg", fileSizeBytes: 1024) }`,
-      { pid: patientAId }
+      { pid: freshPatientId }
     )
   );
 
