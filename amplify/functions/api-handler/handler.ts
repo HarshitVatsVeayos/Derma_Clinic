@@ -1,0 +1,120 @@
+/**
+ * File: amplify/functions/api-handler/handler.ts
+ * Purpose: Central AppSync Lambda router that authenticates the caller via Cognito JWT
+ * and dispatches operations to staff, patient, clinical, or billing handlers.
+ * Used by: AWS AppSync custom queries and mutations defined in amplify/data/resource.ts.
+ * Security note: Rejects unauthenticated callers and never logs PHI or tokens.
+ */
+
+import { getCallerContext } from '../shared/auth-context';
+import { createBill, listBills, listPayments, recordPayment } from './billing';
+import {
+  addVisitAddendum,
+  createVisit,
+  deleteLesionPin,
+  finaliseVisit,
+  getPrintablePrescription,
+  getVisit,
+  listLesionPins,
+  updateVisit,
+  upsertLesionPin,
+  upsertPrescription,
+} from './clinical';
+import {
+  addToQueue,
+  listBillingPatients,
+  listPatients,
+  listQueue,
+  recordConsent,
+  registerPatient,
+  updatePatient,
+  updateQueueStatus,
+} from './patients';
+import { createClinic, createStaffUser, deactivateStaffUser, listClinics, listStaff } from './staff';
+
+interface AppSyncEvent {
+  fieldName?: string;
+  info?: { fieldName?: string };
+  identity: unknown;
+  arguments: Record<string, unknown>;
+}
+
+/**
+ * AppSync Lambda resolver entry point.
+ *
+ * @param event - AppSync resolver event with fieldName, identity, and arguments.
+ * @returns Result of the requested operation.
+ * @throws Unauthorized, Forbidden, ValidationError, NotFound, or Conflict errors.
+ */
+export const handler = async (event: AppSyncEvent) => {
+  const caller = getCallerContext(event.identity);
+  const args = event.arguments ?? {};
+  const fieldName = event.info?.fieldName ?? event.fieldName ?? '';
+
+  switch (fieldName) {
+    // Clinic & Staff management
+    case 'adminCreateClinic':
+      return createClinic(caller, args);
+    case 'fetchClinics':
+      return listClinics(caller);
+    case 'createStaffUser':
+      return createStaffUser(caller, args);
+    case 'fetchStaff':
+      return listStaff(caller, args);
+    case 'deactivateStaffUser':
+      return deactivateStaffUser(caller, args);
+
+    // Patients, Queue & Consent
+    case 'registerPatient':
+      return registerPatient(caller, args);
+    case 'editPatient':
+      return updatePatient(caller, args);
+    case 'fetchPatients':
+      return listPatients(caller);
+    case 'listBillingPatients':
+      return listBillingPatients(caller);
+    case 'addToQueue':
+      return addToQueue(caller, args);
+    case 'fetchQueue':
+      return listQueue(caller);
+    case 'updateQueueStatus':
+      return updateQueueStatus(caller, args);
+    case 'recordConsent':
+      return recordConsent(caller, args);
+
+    // Clinical (Visit, LesionPin, Prescription, Printable Rx)
+    case 'startVisit':
+      return createVisit(caller, args);
+    case 'saveVisitDraft':
+      return updateVisit(caller, args);
+    case 'finaliseVisit':
+      return finaliseVisit(caller, args);
+    case 'addVisitAddendum':
+      return addVisitAddendum(caller, args);
+    case 'fetchVisit':
+      return getVisit(caller, args);
+    case 'upsertLesionPin':
+      return upsertLesionPin(caller, args);
+    case 'removeLesionPin':
+      return deleteLesionPin(caller, args);
+    case 'fetchLesionPins':
+      return listLesionPins(caller, args);
+    case 'upsertPrescription':
+      return upsertPrescription(caller, args);
+    case 'getPrintablePrescription':
+      return getPrintablePrescription(caller, args);
+
+    // Billing & Payments
+    case 'issueBill':
+      return createBill(caller, args);
+    case 'recordPayment':
+      return recordPayment(caller, args);
+    case 'fetchBills':
+      return listBills(caller);
+    case 'fetchPayments':
+      return listPayments(caller);
+
+    default:
+      throw new Error(`Unsupported operation: ${fieldName}`);
+  }
+};
