@@ -118,6 +118,8 @@ backend.apiHandler.addEnvironment('LETTERHEAD_TABLE', tables.LetterheadTemplate.
 backend.apiHandler.addEnvironment('MESSAGE_LOG_TABLE', tables.MessageLog.tableName);
 backend.apiHandler.addEnvironment('DOCTOR_PERMIT_TABLE', tables.DoctorPermit.tableName);
 backend.apiHandler.addEnvironment('DOCTOR_CHANGE_LOG_TABLE', tables.DoctorChangeLog.tableName);
+backend.apiHandler.addEnvironment('PRESET_ITEM_TABLE', tables.PresetItem.tableName);
+backend.apiHandler.addEnvironment('ADMIN_AUDIT_LOG_TABLE', tables.AdminAuditLog.tableName);
 backend.apiHandler.addEnvironment('PHOTO_BUCKET', photoBucket.bucketName);
 
 photoBucket.grantPut(apiLambda);
@@ -129,6 +131,9 @@ apiLambda.addToRolePolicy(
       'cognito-idp:AdminCreateUser',
       'cognito-idp:AdminAddUserToGroup',
       'cognito-idp:AdminDisableUser',
+      'cognito-idp:AdminEnableUser',
+      'cognito-idp:AdminUserGlobalSignOut',
+      'cognito-idp:AdminUpdateUserAttributes',
       'cognito-idp:AdminGetUser',
     ],
     resources: [backend.auth.resources.userPool.userPoolArn],

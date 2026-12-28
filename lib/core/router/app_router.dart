@@ -6,6 +6,9 @@
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../features/admin/presentation/admin_access_page.dart';
+import '../../features/admin/presentation/admin_onboard_page.dart';
+import '../../features/admin/presentation/admin_presets_page.dart';
 import '../../features/auth/domain/auth_user.dart';
 import '../../features/auth/presentation/auth_controller.dart';
 import '../../features/auth/presentation/login_page.dart';
@@ -36,13 +39,19 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       if (!isSignedIn) {
         return onLogin ? null : '/login';
       }
+      final role = authState.user?.role;
       if (onLogin) {
-        return '/queue';
+        return role == StaffRole.admin ? '/admin/onboard' : '/queue';
       }
 
       // Enforce role-based route access.
-      final role = authState.user?.role;
       final loc = state.matchedLocation;
+      if (role == StaffRole.admin && !loc.startsWith('/admin/')) {
+        return '/admin/onboard';
+      }
+      if (loc.startsWith('/admin/') && role != StaffRole.admin) {
+        return '/queue';
+      }
       if (loc == '/consultation' && role != StaffRole.doctor) return '/queue';
       if (loc == '/dashboard' && role != StaffRole.doctor) return '/queue';
       if (loc.startsWith('/my-settings/') && role != StaffRole.doctor) {
@@ -107,6 +116,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/my-settings/security',
             builder: (_, __) => const SecuritySettingsPage(),
+          ),
+          GoRoute(
+            path: '/admin/onboard',
+            builder: (_, __) => const AdminOnboardPage(),
+          ),
+          GoRoute(
+            path: '/admin/presets',
+            builder: (_, __) => const AdminPresetsPage(),
+          ),
+          GoRoute(
+            path: '/admin/access',
+            builder: (_, __) => const AdminAccessPage(),
           ),
           GoRoute(
             path: '/print-rx',

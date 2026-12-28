@@ -22,6 +22,12 @@ const schema = a
       .model({
         id: a.id().required(),
         clinicId: a.string().required(),
+        clinicCode: a.string(),
+        accountStatus: a.string(),
+        billingStatus: a.string(),
+        onboardingKey: a.string(),
+        welcomePdfStatus: a.string(),
+        welcomeAttempts: a.integer(),
         name: a.string().required(),
         address: a.string(),
         gstin: a.string(),
@@ -71,12 +77,43 @@ const schema = a
       })
       .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
 
+    PresetItem: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        category: a.string().required(),
+        code: a.string().required(),
+        name: a.string().required(),
+        defaultFeePaise: a.integer(),
+        formOrStrength: a.string(),
+        version: a.integer().required(),
+        isActive: a.boolean().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    AdminAuditLog: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        actorStaffId: a.string().required(),
+        event: a.string().required(),
+        maskedDetails: a.string().required(),
+        occurredAt: a.string().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
     Staff: a
       .model({
         id: a.id().required(),
         clinicId: a.string().required(),
         cognitoSub: a.string().required(),
         email: a.string().required(),
+        clinicCode: a.string(),
+        accountStatus: a.string(),
+        billingStatus: a.string(),
+        onboardingKey: a.string(),
+        welcomePdfStatus: a.string(),
+        welcomeAttempts: a.integer(),
         name: a.string().required(),
         phone: a.string(),
         role: a.string().required(),
@@ -111,11 +148,42 @@ const schema = a
       })
       .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
 
+    PresetItem: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        category: a.string().required(),
+        code: a.string().required(),
+        name: a.string().required(),
+        defaultFeePaise: a.integer(),
+        formOrStrength: a.string(),
+        version: a.integer().required(),
+        isActive: a.boolean().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    AdminAuditLog: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        actorStaffId: a.string().required(),
+        event: a.string().required(),
+        maskedDetails: a.string().required(),
+        occurredAt: a.string().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
     Patient: a
       .model({
         id: a.id().required(),
         clinicId: a.string().required(),
         patientCode: a.string().required(),
+        clinicCode: a.string(),
+        accountStatus: a.string(),
+        billingStatus: a.string(),
+        onboardingKey: a.string(),
+        welcomePdfStatus: a.string(),
+        welcomeAttempts: a.integer(),
         name: a.string().required(),
         phone: a.string(),
         age: a.integer().required(),
@@ -161,6 +229,31 @@ const schema = a
       })
       .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
 
+    PresetItem: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        category: a.string().required(),
+        code: a.string().required(),
+        name: a.string().required(),
+        defaultFeePaise: a.integer(),
+        formOrStrength: a.string(),
+        version: a.integer().required(),
+        isActive: a.boolean().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    AdminAuditLog: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        actorStaffId: a.string().required(),
+        event: a.string().required(),
+        maskedDetails: a.string().required(),
+        occurredAt: a.string().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
     Appointment: a
       .model({
         id: a.id().required(),
@@ -193,6 +286,31 @@ const schema = a
         section: a.string().required(),
         summary: a.string().required(),
         diffJson: a.json().required(),
+        occurredAt: a.string().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    PresetItem: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        category: a.string().required(),
+        code: a.string().required(),
+        name: a.string().required(),
+        defaultFeePaise: a.integer(),
+        formOrStrength: a.string(),
+        version: a.integer().required(),
+        isActive: a.boolean().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    AdminAuditLog: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        actorStaffId: a.string().required(),
+        event: a.string().required(),
+        maskedDetails: a.string().required(),
         occurredAt: a.string().required(),
       })
       .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
@@ -231,6 +349,31 @@ const schema = a
         section: a.string().required(),
         summary: a.string().required(),
         diffJson: a.json().required(),
+        occurredAt: a.string().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    PresetItem: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        category: a.string().required(),
+        code: a.string().required(),
+        name: a.string().required(),
+        defaultFeePaise: a.integer(),
+        formOrStrength: a.string(),
+        version: a.integer().required(),
+        isActive: a.boolean().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    AdminAuditLog: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        actorStaffId: a.string().required(),
+        event: a.string().required(),
+        maskedDetails: a.string().required(),
         occurredAt: a.string().required(),
       })
       .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
@@ -296,6 +439,31 @@ const schema = a
       })
       .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
 
+    PresetItem: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        category: a.string().required(),
+        code: a.string().required(),
+        name: a.string().required(),
+        defaultFeePaise: a.integer(),
+        formOrStrength: a.string(),
+        version: a.integer().required(),
+        isActive: a.boolean().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    AdminAuditLog: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        actorStaffId: a.string().required(),
+        event: a.string().required(),
+        maskedDetails: a.string().required(),
+        occurredAt: a.string().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
     LesionPin: a
       .model({
         id: a.id().required(),
@@ -340,6 +508,31 @@ const schema = a
       })
       .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
 
+    PresetItem: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        category: a.string().required(),
+        code: a.string().required(),
+        name: a.string().required(),
+        defaultFeePaise: a.integer(),
+        formOrStrength: a.string(),
+        version: a.integer().required(),
+        isActive: a.boolean().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    AdminAuditLog: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        actorStaffId: a.string().required(),
+        event: a.string().required(),
+        maskedDetails: a.string().required(),
+        occurredAt: a.string().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
     Prescription: a
       .model({
         id: a.id().required(),
@@ -374,6 +567,31 @@ const schema = a
         section: a.string().required(),
         summary: a.string().required(),
         diffJson: a.json().required(),
+        occurredAt: a.string().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    PresetItem: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        category: a.string().required(),
+        code: a.string().required(),
+        name: a.string().required(),
+        defaultFeePaise: a.integer(),
+        formOrStrength: a.string(),
+        version: a.integer().required(),
+        isActive: a.boolean().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    AdminAuditLog: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        actorStaffId: a.string().required(),
+        event: a.string().required(),
+        maskedDetails: a.string().required(),
         occurredAt: a.string().required(),
       })
       .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
@@ -416,6 +634,31 @@ const schema = a
       })
       .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
 
+    PresetItem: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        category: a.string().required(),
+        code: a.string().required(),
+        name: a.string().required(),
+        defaultFeePaise: a.integer(),
+        formOrStrength: a.string(),
+        version: a.integer().required(),
+        isActive: a.boolean().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    AdminAuditLog: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        actorStaffId: a.string().required(),
+        event: a.string().required(),
+        maskedDetails: a.string().required(),
+        occurredAt: a.string().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
     Consent: a
       .model({
         id: a.id().required(),
@@ -450,6 +693,31 @@ const schema = a
         section: a.string().required(),
         summary: a.string().required(),
         diffJson: a.json().required(),
+        occurredAt: a.string().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    PresetItem: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        category: a.string().required(),
+        code: a.string().required(),
+        name: a.string().required(),
+        defaultFeePaise: a.integer(),
+        formOrStrength: a.string(),
+        version: a.integer().required(),
+        isActive: a.boolean().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    AdminAuditLog: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        actorStaffId: a.string().required(),
+        event: a.string().required(),
+        maskedDetails: a.string().required(),
         occurredAt: a.string().required(),
       })
       .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
@@ -491,6 +759,31 @@ const schema = a
         section: a.string().required(),
         summary: a.string().required(),
         diffJson: a.json().required(),
+        occurredAt: a.string().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    PresetItem: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        category: a.string().required(),
+        code: a.string().required(),
+        name: a.string().required(),
+        defaultFeePaise: a.integer(),
+        formOrStrength: a.string(),
+        version: a.integer().required(),
+        isActive: a.boolean().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    AdminAuditLog: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        actorStaffId: a.string().required(),
+        event: a.string().required(),
+        maskedDetails: a.string().required(),
         occurredAt: a.string().required(),
       })
       .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
@@ -537,6 +830,31 @@ const schema = a
       })
       .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
 
+    PresetItem: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        category: a.string().required(),
+        code: a.string().required(),
+        name: a.string().required(),
+        defaultFeePaise: a.integer(),
+        formOrStrength: a.string(),
+        version: a.integer().required(),
+        isActive: a.boolean().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    AdminAuditLog: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        actorStaffId: a.string().required(),
+        event: a.string().required(),
+        maskedDetails: a.string().required(),
+        occurredAt: a.string().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
     AuditLog: a
       .model({
         id: a.id().required(),
@@ -571,6 +889,31 @@ const schema = a
         section: a.string().required(),
         summary: a.string().required(),
         diffJson: a.json().required(),
+        occurredAt: a.string().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    PresetItem: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        category: a.string().required(),
+        code: a.string().required(),
+        name: a.string().required(),
+        defaultFeePaise: a.integer(),
+        formOrStrength: a.string(),
+        version: a.integer().required(),
+        isActive: a.boolean().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    AdminAuditLog: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        actorStaffId: a.string().required(),
+        event: a.string().required(),
+        maskedDetails: a.string().required(),
         occurredAt: a.string().required(),
       })
       .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
@@ -612,6 +955,31 @@ const schema = a
       })
       .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
 
+    PresetItem: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        category: a.string().required(),
+        code: a.string().required(),
+        name: a.string().required(),
+        defaultFeePaise: a.integer(),
+        formOrStrength: a.string(),
+        version: a.integer().required(),
+        isActive: a.boolean().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    AdminAuditLog: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        actorStaffId: a.string().required(),
+        event: a.string().required(),
+        maskedDetails: a.string().required(),
+        occurredAt: a.string().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
     MessageLog: a
       .model({
         id: a.id().required(),
@@ -649,12 +1017,43 @@ const schema = a
       })
       .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
 
+    PresetItem: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        category: a.string().required(),
+        code: a.string().required(),
+        name: a.string().required(),
+        defaultFeePaise: a.integer(),
+        formOrStrength: a.string(),
+        version: a.integer().required(),
+        isActive: a.boolean().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    AdminAuditLog: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        actorStaffId: a.string().required(),
+        event: a.string().required(),
+        maskedDetails: a.string().required(),
+        occurredAt: a.string().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
     // =========================================================================
     // 2. Custom Server-Enforced Operations (all client access goes through here)
     // =========================================================================
     adminCreateClinic: a
       .mutation()
       .arguments({
+        clinicCode: a.string(),
+        accountStatus: a.string(),
+        billingStatus: a.string(),
+        onboardingKey: a.string(),
+        welcomePdfStatus: a.string(),
+        welcomeAttempts: a.integer(),
         name: a.string().required(),
         address: a.string(),
         gstin: a.string(),
@@ -676,6 +1075,12 @@ const schema = a
       .mutation()
       .arguments({
         email: a.string().required(),
+        clinicCode: a.string(),
+        accountStatus: a.string(),
+        billingStatus: a.string(),
+        onboardingKey: a.string(),
+        welcomePdfStatus: a.string(),
+        welcomeAttempts: a.integer(),
         name: a.string().required(),
         role: a.string().required(),
         clinicId: a.string(),
@@ -704,6 +1109,12 @@ const schema = a
     registerPatient: a
       .mutation()
       .arguments({
+        clinicCode: a.string(),
+        accountStatus: a.string(),
+        billingStatus: a.string(),
+        onboardingKey: a.string(),
+        welcomePdfStatus: a.string(),
+        welcomeAttempts: a.integer(),
         name: a.string().required(),
         age: a.integer().required(),
         ageMonths: a.integer(),
@@ -1212,6 +1623,100 @@ const schema = a
     logSecurityChange: a
       .mutation()
       .arguments({ summary: a.string().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(apiHandler)),
+
+    // VEAYOS Employee Admin Console (Parity Item 8 — Admin only, zero PHI)
+    adminListWorkspaces: a
+      .query()
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(apiHandler)),
+
+    adminOnboardDoctor: a
+      .mutation()
+      .arguments({
+        clinicCode: a.string().required(),
+        doctorName: a.string().required(),
+        clinicName: a.string().required(),
+        email: a.string().required(),
+        whatsappNumber: a.string(),
+        idempotencyKey: a.string(),
+      })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(apiHandler)),
+
+    adminCreateClinicStaff: a
+      .mutation()
+      .arguments({
+        clinicId: a.string().required(),
+        role: a.string().required(),
+        name: a.string().required(),
+        email: a.string().required(),
+        phone: a.string(),
+      })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(apiHandler)),
+
+    adminRetryWelcome: a
+      .mutation()
+      .arguments({ clinicId: a.string().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(apiHandler)),
+
+    adminFetchPresets: a
+      .query()
+      .arguments({ clinicId: a.string().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(apiHandler)),
+
+    adminPublishPresets: a
+      .mutation()
+      .arguments({
+        clinicId: a.string().required(),
+        category: a.string().required(),
+        itemsJson: a.json().required(),
+      })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(apiHandler)),
+
+    adminUpdateAtlasDefaults: a
+      .mutation()
+      .arguments({
+        clinicId: a.string().required(),
+        adultDefaultAtlasMode: a.string().required(),
+        childDefaultAtlasMode: a.string().required(),
+      })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(apiHandler)),
+
+    adminSetClinicAccess: a
+      .mutation()
+      .arguments({
+        clinicId: a.string().required(),
+        accountStatus: a.string().required(),
+        billingStatus: a.string(),
+        reason: a.string().required(),
+      })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(apiHandler)),
+
+    adminRecoverDoctorEmail: a
+      .mutation()
+      .arguments({
+        clinicId: a.string().required(),
+        newEmail: a.string().required(),
+        reviewerName: a.string().required(),
+        verificationNotes: a.string().required(),
+      })
       .returns(a.json())
       .authorization((allow) => [allow.authenticated()])
       .handler(a.handler.function(apiHandler)),

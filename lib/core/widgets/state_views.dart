@@ -86,6 +86,24 @@ const List<NavDestination> veayosDestinations = [
     icon: Icons.print_outlined,
     allowedRoles: [StaffRole.doctor, StaffRole.reception],
   ),
+  NavDestination(
+    route: '/admin/onboard',
+    label: 'Onboard doctor',
+    icon: Icons.add_box_outlined,
+    allowedRoles: [StaffRole.admin],
+  ),
+  NavDestination(
+    route: '/admin/presets',
+    label: 'Presets',
+    icon: Icons.tune_outlined,
+    allowedRoles: [StaffRole.admin],
+  ),
+  NavDestination(
+    route: '/admin/access',
+    label: 'Access',
+    icon: Icons.admin_panel_settings_outlined,
+    allowedRoles: [StaffRole.admin],
+  ),
 ];
 
 /// Returns only the destinations permitted for [role].

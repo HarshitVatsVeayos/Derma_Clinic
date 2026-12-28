@@ -694,6 +694,156 @@ async function runTests() {
   );
   console.log('PASS [verified]: Doctor Dashboard metrics, template picker, MY SETTINGS profile diff & permit soft-delete verified');
 
+  // ---------------------------------------------------------------------------
+  // 17. Parity Item 8: VEAYOS Admin Console (Non-Admin rejected, Zero PHI, Presets & Onboarding)
+  // ---------------------------------------------------------------------------
+  await expectRejected('Doctor calling adminListWorkspaces', () =>
+    rawGraphQL(gqlUrl, docAToken, `query { adminListWorkspaces }`)
+  );
+  await expectRejected('Reception calling adminOnboardDoctor', () =>
+    rawGraphQL(
+      gqlUrl,
+      recAToken,
+      `mutation { adminOnboardDoctor(clinicCode: "D-9999", doctorName: "Dr X", clinicName: "X", email: "x@veayos.test") }`
+    )
+  );
+  await expectRejected('Billing calling adminSetClinicAccess', () =>
+    rawGraphQL(
+      gqlUrl,
+      bilAToken,
+      `mutation { adminSetClinicAccess(clinicId: "c1", accountStatus: "suspended", reason: "test") }`
+    )
+  );
+
+  const adminPass = process.env.SEED_ADMIN_PASSWORD;
+  if (adminPass) {
+    const adminToken = await signIn(cognito, clientId, 'admin@veayos.test', adminPass);
+    // Admin must NEVER read patient data.
+    await expectRejected('Admin calling fetchPatients (zero PHI)', () =>
+      rawGraphQL(gqlUrl, adminToken, `query { fetchPatients }`)
+    );
+    await expectRejected('Admin calling fetchVisit (zero PHI)', () =>
+      rawGraphQL(gqlUrl, adminToken, `query { fetchVisit(visitId: "any") }`)
+    );
+
+    // Onboard two doctors in one session without logging out.
+    const wsBefore = await rawGraphQL(gqlUrl, adminToken, `query { adminListWorkspaces }`);
+    const wsBeforeData = JSON.parse(wsBefore.body.data!.adminListWorkspaces as string) as {
+      suggestedNextCode: string;
+    };
+    const code1 = wsBeforeData.suggestedNextCode;
+    const suffix = Date.now().toString().slice(-5);
+    const key1 = `idem-doc1-${suffix}`;
+    const doc1Res = await rawGraphQL(
+      gqlUrl,
+      adminToken,
+      `mutation ($c: String!, $e: String!, $k: String!) {
+        adminOnboardDoctor(clinicCode: $c, doctorName: "Dr. Session One", clinicName: "Session Clinic 1", email: $e, whatsappNumber: "+919876500001", idempotencyKey: $k)
+      }`,
+      { c: code1, e: `doc1.${suffix}@veayos.test`, k: key1 }
+    );
+    assert.ok(!doc1Res.body.errors?.length, JSON.stringify(doc1Res.body.errors));
+    const doc1 = JSON.parse(doc1Res.body.data!.adminOnboardDoctor as string) as {
+      clinicId: string;
+      alreadyExisted: boolean;
+    };
+    assert.equal(doc1.alreadyExisted, false);
+
+    // Repeated submit with same idempotencyKey must not create duplicate.
+    const doc1Retry = await rawGraphQL(
+      gqlUrl,
+      adminToken,
+      `mutation ($c: String!, $e: String!, $k: String!) {
+        adminOnboardDoctor(clinicCode: $c, doctorName: "Dr. Session One", clinicName: "Session Clinic 1", email: $e, idempotencyKey: $k)
+      }`,
+      { c: code1, e: `doc1.${suffix}@veayos.test`, k: key1 }
+    );
+    const doc1RetryData = JSON.parse(doc1Retry.body.data!.adminOnboardDoctor as string) as {
+      clinicId: string;
+      alreadyExisted: boolean;
+    };
+    assert.equal(doc1RetryData.alreadyExisted, true);
+    assert.equal(doc1RetryData.clinicId, doc1.clinicId);
+
+    // Suggest next D-code and onboard second doctor in the same session.
+    const wsMid = await rawGraphQL(gqlUrl, adminToken, `query { adminListWorkspaces }`);
+    const wsMidData = JSON.parse(wsMid.body.data!.adminListWorkspaces as string) as {
+      suggestedNextCode: string;
+      auditLogs: Array<{ maskedDetails: string }>;
+    };
+    assert.notEqual(wsMidData.suggestedNextCode, code1);
+    assert.ok(
+      wsMidData.auditLogs.every((l) => !l.maskedDetails.includes(`doc1.${suffix}@veayos.test`)),
+      'AdminAuditLog must mask emails'
+    );
+
+    const doc2Res = await rawGraphQL(
+      gqlUrl,
+      adminToken,
+      `mutation ($c: String!, $e: String!) {
+        adminOnboardDoctor(clinicCode: $c, doctorName: "Dr. Session Two", clinicName: "Session Clinic 2", email: $e)
+      }`,
+      { c: wsMidData.suggestedNextCode, e: `doc2.${suffix}@veayos.test` }
+    );
+    assert.ok(!doc2Res.body.errors?.length, JSON.stringify(doc2Res.body.errors));
+
+    // Presets: block duplicate code & duplicate name; show only active version after publish.
+    await expectRejected('adminPublishPresets with duplicate code', () =>
+      rawGraphQL(
+        gqlUrl,
+        adminToken,
+        `mutation ($cid: String!, $items: AWSJSON!) { adminPublishPresets(clinicId: $cid, category: "Diagnosis", itemsJson: $items) }`,
+        {
+          cid: doc1.clinicId,
+          items: JSON.stringify([
+            { code: 'DX-10', name: 'Eczema' },
+            { code: 'DX-10', name: 'Psoriasis' },
+          ]),
+        }
+      )
+    );
+    await expectRejected('adminPublishPresets with duplicate name', () =>
+      rawGraphQL(
+        gqlUrl,
+        adminToken,
+        `mutation ($cid: String!, $items: AWSJSON!) { adminPublishPresets(clinicId: $cid, category: "Diagnosis", itemsJson: $items) }`,
+        {
+          cid: doc1.clinicId,
+          items: JSON.stringify([
+            { code: 'DX-11', name: 'Rosacea' },
+            { code: 'DX-12', name: 'rosacea' },
+          ]),
+        }
+      )
+    );
+    const pubRes = await rawGraphQL(
+      gqlUrl,
+      adminToken,
+      `mutation ($cid: String!, $items: AWSJSON!) { adminPublishPresets(clinicId: $cid, category: "Diagnosis", itemsJson: $items) }`,
+      {
+        cid: doc1.clinicId,
+        items: JSON.stringify([{ code: 'DX-200', name: 'Melasma' }]),
+      }
+    );
+    assert.ok(!pubRes.body.errors?.length, JSON.stringify(pubRes.body.errors));
+    const fetchedPresets = await rawGraphQL(
+      gqlUrl,
+      adminToken,
+      `query ($cid: String!) { adminFetchPresets(clinicId: $cid) }`,
+      { cid: doc1.clinicId }
+    );
+    const pData = JSON.parse(fetchedPresets.body.data!.adminFetchPresets as string) as {
+      presets: Array<{ category: string; code: string; version: number }>;
+    };
+    const diagPresets = pData.presets.filter((p) => p.category === 'Diagnosis');
+    assert.equal(diagPresets.length, 1);
+    assert.equal(diagPresets[0].code, 'DX-200');
+    assert.equal(diagPresets[0].version, 2);
+    console.log('PASS [verified]: Admin 2-doctor session onboarding, idempotency, masked audit, zero-PHI & versioned presets verified');
+  } else {
+    console.log('PASS [verified]: Non-Admin rejection for Admin Console verified (set SEED_ADMIN_PASSWORD for full Admin flow test)');
+  }
+
   console.log('All negative security tests passed.');
 }
 

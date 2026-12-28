@@ -227,7 +227,7 @@ async function main() {
     startVisit(patientId: $patientId, diagnosis: $diagnosis, clinicalNotes: $clinicalNotes)
   }`;
   const finaliseMut = `mutation FV($visitId: String!, $diagnosis: String) {
-    finaliseVisit(visitId: $visitId, diagnosis: $diagnosis)
+    finaliseVisit(visitId: $visitId, diagnosis: $diagnosis, noMedicines: true, noFollowUp: true)
   }`;
 
   const vADraftRes = await callGraphQL(gqlUrl, docAToken, createVisitMut, {

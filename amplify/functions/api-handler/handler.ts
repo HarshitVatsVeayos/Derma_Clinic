@@ -43,6 +43,17 @@ import {
   requestLetterheadUploadUrl,
   updateLetterheadLayout,
 } from './letterhead';
+import {
+  adminCreateClinicStaff,
+  adminFetchPresets,
+  adminListWorkspaces,
+  adminOnboardDoctor,
+  adminPublishPresets,
+  adminRecoverDoctorEmail,
+  adminRetryWelcome,
+  adminSetClinicAccess,
+  adminUpdateAtlasDefaults,
+} from './admin_console';
 import { fetchDoctorDashboardMetrics, setDashboardTemplate } from './dashboard';
 import {
   getDoctorProfileSettings,
@@ -61,7 +72,7 @@ import {
   updatePatient,
 } from './patients';
 import { addToQueue, listQueue, updateQueueStatus } from './queue';
-import { createStaffUser, deactivateStaffUser, listClinics, listStaff, setQueueOwnershipMode } from './staff';
+import { createClinic, createStaffUser, deactivateStaffUser, listClinics, listStaff, setQueueOwnershipMode } from './staff';
 
 interface AppSyncEvent {
   fieldName?: string;
@@ -200,6 +211,26 @@ export const handler = async (event: AppSyncEvent) => {
       return removeDoctorPermit(caller, args);
     case 'logSecurityChange':
       return logSecurityChange(caller, args);
+
+    // VEAYOS Employee Admin Console (Parity Item 8)
+    case 'adminListWorkspaces':
+      return adminListWorkspaces(caller);
+    case 'adminOnboardDoctor':
+      return adminOnboardDoctor(caller, args);
+    case 'adminCreateClinicStaff':
+      return adminCreateClinicStaff(caller, args);
+    case 'adminRetryWelcome':
+      return adminRetryWelcome(caller, args);
+    case 'adminFetchPresets':
+      return adminFetchPresets(caller, args);
+    case 'adminPublishPresets':
+      return adminPublishPresets(caller, args);
+    case 'adminUpdateAtlasDefaults':
+      return adminUpdateAtlasDefaults(caller, args);
+    case 'adminSetClinicAccess':
+      return adminSetClinicAccess(caller, args);
+    case 'adminRecoverDoctorEmail':
+      return adminRecoverDoctorEmail(caller, args);
 
     default:
       throw new Error(`Unsupported operation: ${fieldName}`);
