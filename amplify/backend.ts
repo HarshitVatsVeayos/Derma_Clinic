@@ -67,6 +67,11 @@ for (const table of Object.values(cfnTables)) {
 // 3. Private S3 Bucket for Clinical Photos (No Public Access, Encrypted, SSL)
 // -----------------------------------------------------------------------------
 const storageStack = backend.createStack('PhotoStorageStack');
+const allowedWebOrigins = (process.env.ALLOWED_WEB_ORIGINS ?? '')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+
 const photoBucket = new s3.Bucket(storageStack, 'ClinicalPhotoBucket', {
   blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
   encryption: s3.BucketEncryption.S3_MANAGED,
@@ -76,7 +81,7 @@ const photoBucket = new s3.Bucket(storageStack, 'ClinicalPhotoBucket', {
   cors: [
     {
       allowedMethods: [s3.HttpMethods.GET, s3.HttpMethods.PUT, s3.HttpMethods.HEAD],
-      allowedOrigins: ['*'],
+      allowedOrigins: allowedWebOrigins.length > 0 ? allowedWebOrigins : ['*'],
       allowedHeaders: ['*'],
       maxAge: 300,
     },

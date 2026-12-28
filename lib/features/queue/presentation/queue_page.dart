@@ -245,7 +245,7 @@ class _QueuePageState extends ConsumerState<QueuePage> {
                           Icons.event_available_outlined,
                           color: VeayosColors.brandTeal,
                         ),
-                        title: Text('Patient ${a.patientId.substring(0, 8)}'),
+                        title: Text(a.displayName),
                         subtitle: Text(
                           '${a.appointmentDate} at ${a.appointmentTime}',
                         ),

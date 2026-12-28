@@ -19,7 +19,8 @@ import {
   AdminUserGlobalSignOutCommand,
   CognitoIdentityProviderClient,
 } from '@aws-sdk/client-cognito-identity-provider';
-import { GetCommand, PutCommand, QueryCommand, ScanCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { GetCommand, PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { scanAll } from '../shared/ddb-pagination';
 import { randomUUID } from 'node:crypto';
 import {
   assertNonEmptyString,
@@ -110,15 +111,13 @@ function suggestNextClinicCode(clinics: Record<string, unknown>[]): string {
 /** Lists all Clinic workspaces (zero PHI), Doctor metadata, next D-code, and masked AdminAuditLog. */
 export async function adminListWorkspaces(caller: CallerContext) {
   requireRole(caller, ['Admin']);
-  const [clinicsRes, staffRes, logsRes] = await Promise.all([
-    ddb.send(new ScanCommand({ TableName: process.env.CLINIC_TABLE! })),
-    ddb.send(new ScanCommand({ TableName: process.env.STAFF_TABLE! })),
-    ddb.send(new ScanCommand({ TableName: process.env.ADMIN_AUDIT_LOG_TABLE! })),
+  const [clinics, staff, logsRaw] = await Promise.all([
+    scanAll(ddb, { TableName: process.env.CLINIC_TABLE! }),
+    scanAll(ddb, { TableName: process.env.STAFF_TABLE! }),
+    scanAll(ddb, { TableName: process.env.ADMIN_AUDIT_LOG_TABLE! }),
   ]);
 
-  const clinics = (clinicsRes.Items ?? []) as Record<string, unknown>[];
-  const staff = (staffRes.Items ?? []) as Record<string, unknown>[];
-  const logs = ((logsRes.Items ?? []) as Record<string, unknown>[]).sort((a, b) =>
+  const logs = logsRaw.sort((a, b) =>
     String(b.occurredAt ?? '').localeCompare(String(a.occurredAt ?? ''))
   );
 
@@ -168,12 +167,10 @@ export async function adminOnboardDoctor(
     throw new Error('ValidationError: Clinic code must follow D-XXXX format.');
   }
 
-  const [clinicsRes, staffRes] = await Promise.all([
-    ddb.send(new ScanCommand({ TableName: process.env.CLINIC_TABLE! })),
-    ddb.send(new ScanCommand({ TableName: process.env.STAFF_TABLE! })),
+  const [clinics, staff] = await Promise.all([
+    scanAll(ddb, { TableName: process.env.CLINIC_TABLE! }),
+    scanAll(ddb, { TableName: process.env.STAFF_TABLE! }),
   ]);
-  const clinics = (clinicsRes.Items ?? []) as Record<string, unknown>[];
-  const staff = (staffRes.Items ?? []) as Record<string, unknown>[];
 
   if (idempotencyKey) {
     const existingByKey = clinics.find((c) => c.onboardingKey === idempotencyKey);

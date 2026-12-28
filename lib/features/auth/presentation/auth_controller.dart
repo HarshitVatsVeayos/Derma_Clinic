@@ -61,13 +61,20 @@ class AuthController extends StateNotifier<AppAuthState> {
       final user = await _repo.getCurrentUser();
       if (user == null) {
         state = const AppAuthState(
-          status: AuthStatus.error,
-          errorMessage: 'Could not load clinic profile. Please try again.',
+          status: AuthStatus.notRegistered,
+          errorMessage: 'Account is not registered to a clinic workspace.',
         );
         return;
       }
       state = AppAuthState(status: AuthStatus.authenticated, user: user);
     } on AuthException catch (e) {
+      if (_isDisabledAccountError(e)) {
+        state = const AppAuthState(
+          status: AuthStatus.suspended,
+          errorMessage: 'Your clinic account has been suspended.',
+        );
+        return;
+      }
       state = AppAuthState(
         status: AuthStatus.error,
         errorMessage: _mapAuthError(e),
@@ -137,6 +144,11 @@ class AuthController extends StateNotifier<AppAuthState> {
         errorMessage: reason,
       );
     }
+  }
+
+  bool _isDisabledAccountError(AuthException e) {
+    final msg = e.message.toLowerCase();
+    return msg.contains('user is disabled') || msg.contains('suspended');
   }
 
   /// Maps Cognito [AuthException] subclasses into clear, non-technical error messages.

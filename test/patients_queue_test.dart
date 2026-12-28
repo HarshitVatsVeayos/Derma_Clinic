@@ -209,5 +209,27 @@ void main() {
       });
       expect(p.ageAtLastVisitLabel, '4 yrs 6 mos (last visit 2026-12-28)');
     });
+
+    test('Appointment.displayName renders patient name and P-code', () {
+      final appt = Appointment.fromJson(const {
+        'id': 'a1',
+        'patientId': 'f53a17d9-1234-5678',
+        'patientName': 'Riya Sharma',
+        'patientCode': 'P-0042',
+        'appointmentDate': '2026-12-29',
+        'appointmentTime': '10:00',
+        'status': 'Booked',
+      });
+      expect(appt.displayName, 'Riya Sharma (P-0042)');
+
+      final fallback = Appointment.fromJson(const {
+        'id': 'a2',
+        'patientId': 'abc',
+        'appointmentDate': '2026-12-29',
+        'appointmentTime': '11:00',
+        'status': 'Booked',
+      });
+      expect(fallback.displayName, 'Patient');
+    });
   });
 }

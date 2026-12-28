@@ -11,6 +11,7 @@ import '../../features/admin/presentation/admin_onboard_page.dart';
 import '../../features/admin/presentation/admin_presets_page.dart';
 import '../../features/auth/domain/auth_user.dart';
 import '../../features/auth/presentation/auth_controller.dart';
+import '../../features/auth/presentation/lockout_pages.dart';
 import '../../features/auth/presentation/login_page.dart';
 import '../../features/consultation/presentation/consultation_page.dart';
 import '../../features/dashboard/presentation/dashboard_page.dart';
@@ -33,6 +34,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     initialLocation: '/login',
     redirect: (context, state) {
+      if (authState.status == AuthStatus.suspended) {
+        return state.matchedLocation == '/suspended' ? null : '/suspended';
+      }
+      if (authState.status == AuthStatus.notRegistered) {
+        return state.matchedLocation == '/not-registered'
+            ? null
+            : '/not-registered';
+      }
+
       final isSignedIn = authState.status == AuthStatus.authenticated;
       final onLogin = state.matchedLocation == '/login';
 
@@ -79,6 +89,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     },
     routes: [
       GoRoute(path: '/login', builder: (_, __) => const LoginPage()),
+      GoRoute(
+        path: '/suspended',
+        builder: (_, __) => const AccountSuspendedPage(),
+      ),
+      GoRoute(
+        path: '/not-registered',
+        builder: (_, __) => const NotRegisteredPage(),
+      ),
       ShellRoute(
         builder: (_, state, child) =>
             VeayosShell(currentRoute: state.matchedLocation, child: child),

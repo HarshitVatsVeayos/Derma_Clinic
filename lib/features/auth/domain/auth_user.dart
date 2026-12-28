@@ -57,6 +57,8 @@ enum AuthStatus {
   loading,
   newPasswordRequired,
   authenticated,
+  suspended,
+  notRegistered,
   error,
 }
 

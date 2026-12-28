@@ -210,7 +210,7 @@ class _ConsultationPhotosCardState
                   ),
                 ),
                 SizedBox(
-                  width: 215,
+                  width: 250,
                   child: DropdownButtonFormField<String?>(
                     value: widget.pins.any((p) => p.id == _lesionPinId)
                         ? _lesionPinId

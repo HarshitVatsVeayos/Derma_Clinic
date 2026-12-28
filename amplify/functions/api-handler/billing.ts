@@ -13,9 +13,9 @@
 import {
   GetCommand,
   PutCommand,
-  QueryCommand,
   TransactWriteCommand,
 } from '@aws-sdk/lib-dynamodb';
+import { queryAll } from '../shared/ddb-pagination';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   assertNonEmptyString,
@@ -209,15 +209,12 @@ export async function recordPayment(caller: CallerContext, args: Record<string, 
  */
 export async function listBills(caller: CallerContext) {
   requireRole(caller, ['Doctor', 'Reception', 'Billing', 'Assistant']);
-  const res = await ddb.send(
-    new QueryCommand({
-      TableName: process.env.BILL_TABLE!,
-      IndexName: 'byClinic',
-      KeyConditionExpression: 'clinicId = :cid',
-      ExpressionAttributeValues: { ':cid': caller.clinicId },
-    })
-  );
-  return res.Items ?? [];
+  return queryAll(ddb, {
+    TableName: process.env.BILL_TABLE!,
+    IndexName: 'byClinic',
+    KeyConditionExpression: 'clinicId = :cid',
+    ExpressionAttributeValues: { ':cid': caller.clinicId },
+  });
 }
 
 /**
@@ -225,15 +222,12 @@ export async function listBills(caller: CallerContext) {
  */
 export async function listPayments(caller: CallerContext) {
   requireRole(caller, ['Doctor', 'Reception', 'Billing']);
-  const res = await ddb.send(
-    new QueryCommand({
-      TableName: process.env.PAYMENT_TABLE!,
-      IndexName: 'byClinic',
-      KeyConditionExpression: 'clinicId = :cid',
-      ExpressionAttributeValues: { ':cid': caller.clinicId },
-    })
-  );
-  return res.Items ?? [];
+  return queryAll(ddb, {
+    TableName: process.env.PAYMENT_TABLE!,
+    IndexName: 'byClinic',
+    KeyConditionExpression: 'clinicId = :cid',
+    ExpressionAttributeValues: { ':cid': caller.clinicId },
+  });
 }
 
 /**
@@ -275,16 +269,14 @@ export async function refundPayment(caller: CallerContext, args: Record<string, 
     throw new Error('ValidationError: Cannot refund a refund entry.');
   }
 
-  const allPayRes = await ddb.send(
-    new QueryCommand({
-      TableName: process.env.PAYMENT_TABLE!,
-      IndexName: 'byClinic',
-      KeyConditionExpression: 'clinicId = :cid',
-      FilterExpression: 'refundOfPaymentId = :pid',
-      ExpressionAttributeValues: { ':cid': caller.clinicId, ':pid': paymentId },
-    })
-  );
-  const alreadyRefunded = (allPayRes.Items ?? []).reduce(
+  const allPays = await queryAll(ddb, {
+    TableName: process.env.PAYMENT_TABLE!,
+    IndexName: 'byClinic',
+    KeyConditionExpression: 'clinicId = :cid',
+    FilterExpression: 'refundOfPaymentId = :pid',
+    ExpressionAttributeValues: { ':cid': caller.clinicId, ':pid': paymentId },
+  });
+  const alreadyRefunded = allPays.reduce(
     (sum, p) => sum + Math.abs((p.amountPaise as number) ?? 0),
     0
   );
@@ -372,29 +364,22 @@ export async function fetchPatientLedger(caller: CallerContext, args: Record<str
   requireRole(caller, ['Doctor', 'Reception', 'Billing']);
   const patientId = assertNonEmptyString(args.patientId, 'patientId');
 
-  const [billsRes, payRes] = await Promise.all([
-    ddb.send(
-      new QueryCommand({
-        TableName: process.env.BILL_TABLE!,
-        IndexName: 'byClinic',
-        KeyConditionExpression: 'clinicId = :cid',
-        FilterExpression: 'patientId = :pid',
-        ExpressionAttributeValues: { ':cid': caller.clinicId, ':pid': patientId },
-      })
-    ),
-    ddb.send(
-      new QueryCommand({
-        TableName: process.env.PAYMENT_TABLE!,
-        IndexName: 'byClinic',
-        KeyConditionExpression: 'clinicId = :cid',
-        FilterExpression: 'patientId = :pid',
-        ExpressionAttributeValues: { ':cid': caller.clinicId, ':pid': patientId },
-      })
-    ),
+  const [bills, payments] = await Promise.all([
+    queryAll(ddb, {
+      TableName: process.env.BILL_TABLE!,
+      IndexName: 'byClinic',
+      KeyConditionExpression: 'clinicId = :cid',
+      FilterExpression: 'patientId = :pid',
+      ExpressionAttributeValues: { ':cid': caller.clinicId, ':pid': patientId },
+    }),
+    queryAll(ddb, {
+      TableName: process.env.PAYMENT_TABLE!,
+      IndexName: 'byClinic',
+      KeyConditionExpression: 'clinicId = :cid',
+      FilterExpression: 'patientId = :pid',
+      ExpressionAttributeValues: { ':cid': caller.clinicId, ':pid': patientId },
+    }),
   ]);
-
-  const bills = billsRes.Items ?? [];
-  const payments = payRes.Items ?? [];
   const totalBilledPaise = bills.reduce((s, b) => s + ((b.amountPaise as number) ?? 0), 0);
   const netPaidPaise = payments.reduce((s, p) => s + ((p.amountPaise as number) ?? 0), 0);
   const balancePaise = totalBilledPaise - netPaidPaise;

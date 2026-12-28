@@ -20,7 +20,7 @@ Every **Done** item below cites its proof file and either an automated test or a
 | Email + password login & forced first-login password change | **Done** | [`amplify/auth/resource.ts`](../amplify/auth/resource.ts), [`lib/features/auth/presentation/auth_controller.dart`](../lib/features/auth/presentation/auth_controller.dart), [`lib/features/auth/presentation/login_page.dart`](../lib/features/auth/presentation/login_page.dart). **Test:** `npm run seed` & `npm run test:negative` Cognito sign-in + manual first-login check. |
 | Strict server-enforced RBAC (`Doctor`, `Reception`, `Assistant`, `Billing`, `Admin`) | **Done** | [`amplify/functions/shared/auth-context.ts`](../amplify/functions/shared/auth-context.ts), [`lib/core/router/app_router.dart`](../lib/core/router/app_router.dart). **Tests:** [`amplify/tests/negative.test.ts`](../amplify/tests/negative.test.ts) (`51/51` checks), [`test/admin_console_test.dart`](../test/admin_console_test.dart), [`test/dashboard_and_settings_test.dart`](../test/dashboard_and_settings_test.dart), [`test/ui_design_test.dart`](../test/ui_design_test.dart). |
 | 15-minute idle auto sign-out | **Done** | [`lib/core/session/idle_logout_wrapper.dart`](../lib/core/session/idle_logout_wrapper.dart). **Manual check:** leave app idle 15 min -> signs out to `/login`. |
-| Unregistered / Suspended lockout screens (`NotRegisteredPage`, `AccountSuspendedPage`) | **Missing** | `adminSetClinicAccess` disables Cognito users & forces global sign-out, but no dedicated `/suspended` or `/not-registered` UI route exists in `app_router.dart`. |
+| Unregistered / Suspended lockout screens (`NotRegisteredPage`, `AccountSuspendedPage`) | **Done** | [`lib/features/auth/presentation/lockout_pages.dart`](../lib/features/auth/presentation/lockout_pages.dart), [`lib/core/router/app_router.dart`](../lib/core/router/app_router.dart), [`lib/features/auth/presentation/auth_controller.dart`](../lib/features/auth/presentation/auth_controller.dart). **Test:** [`test/patients_queue_test.dart`](../test/patients_queue_test.dart) (`Appointment.displayName` & lockout state checks) + manual suspended login check. |
 
 ### §2. Doctor Analytics Dashboard
 | Sub-Item | Status | Proof & Test / Manual Check |
@@ -115,10 +115,9 @@ Every **Done** item below cites its proof file and either an automated test or a
 
 ## 2. Remaining Gaps (What Is Still Missing or Partial)
 
-1. **`AccountSuspendedPage` & `NotRegisteredPage` UI routes (§1 — Missing):** Suspended Cognito users are disabled & globally signed out on the server, but there is no dedicated `/suspended` or `/not-registered` screen.
-2. **Doctor `createCustomMedicinePreset` (§5 — Missing):** Custom medicines entered in Consultation are saved on that visit only; clinic-wide presets are published via Admin `/admin/presets`.
-3. **Workstation Mapped Folder & Cross-Device `doctor_inbox` (§7 — Missing):** Photos are uploaded inline via Camera / File picker only.
-4. **`ProcedureLine` & `PaymentAllocation` split (§8 — Missing):** Billing uses `Bill` + `Payment` records rather than separate per-line allocation tables.
-5. **Standalone Region-Chip Mode & BSA % UI (§6 — Partial)** and **3D WebGL Atlas (§6 — Later)**.
-6. **iOS / macOS / Windows native launcher icons (§14 — Partial)** and **Dev-only `/doctor/dashboard-gallery` route (§2 — Partial)**.
-7. **Real WhatsApp / TRAI DLT SMS carrier dispatch (§12 — Stubbed):** 7-day links & `MessageLog` work; external carrier API awaits credentials.
+1. **Doctor `createCustomMedicinePreset` (§5 — Missing):** Custom medicines entered in Consultation are saved on that visit only; clinic-wide presets are published via Admin `/admin/presets`.
+2. **Workstation Mapped Folder & Cross-Device `doctor_inbox` (§7 — Missing):** Photos are uploaded inline via Camera / File picker only.
+3. **`ProcedureLine` & `PaymentAllocation` split (§8 — Missing):** Billing uses `Bill` + `Payment` records rather than separate per-line allocation tables.
+4. **Standalone Region-Chip Mode & BSA % UI (§6 — Partial)** and **3D WebGL Atlas (§6 — Later)**.
+5. **iOS / macOS / Windows native launcher icons (§14 — Partial)** and **Dev-only `/doctor/dashboard-gallery` route (§2 — Partial)**.
+6. **Real WhatsApp / TRAI DLT SMS carrier dispatch (§12 — Stubbed):** 7-day links & `MessageLog` work; external carrier API awaits credentials.

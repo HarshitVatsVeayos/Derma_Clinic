@@ -7,7 +7,8 @@
  * Assistant, Billing, and Admin are denied.
  */
 
-import { GetCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { GetCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { queryAll } from '../shared/ddb-pagination';
 import {
   assertNonEmptyString,
   CallerContext,
@@ -114,15 +115,12 @@ function buildBuckets(window: string, refYmd: string, todayYmd: string): BucketD
 }
 
 async function queryByClinic(tableName: string, clinicId: string): Promise<Record<string, unknown>[]> {
-  const res = await ddb.send(
-    new QueryCommand({
-      TableName: tableName,
-      IndexName: 'byClinic',
-      KeyConditionExpression: 'clinicId = :c',
-      ExpressionAttributeValues: { ':c': clinicId },
-    })
-  );
-  return (res.Items ?? []) as Record<string, unknown>[];
+  return queryAll(ddb, {
+    TableName: tableName,
+    IndexName: 'byClinic',
+    KeyConditionExpression: 'clinicId = :c',
+    ExpressionAttributeValues: { ':c': clinicId },
+  });
 }
 
 /**

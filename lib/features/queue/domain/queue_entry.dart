@@ -119,6 +119,8 @@ class Appointment {
   const Appointment({
     required this.id,
     required this.patientId,
+    this.patientName = '',
+    this.patientCode = '',
     required this.appointmentDate,
     required this.appointmentTime,
     required this.status,
@@ -126,14 +128,24 @@ class Appointment {
 
   final String id;
   final String patientId;
+  final String patientName;
+  final String patientCode;
   final String appointmentDate;
   final String appointmentTime;
   final String status;
+
+  /// Human-readable patient label (`Name (P-0001)`), avoiding raw UUIDs.
+  String get displayName {
+    final name = patientName.trim().isNotEmpty ? patientName.trim() : 'Patient';
+    return patientCode.trim().isNotEmpty ? '$name ($patientCode)' : name;
+  }
 
   factory Appointment.fromJson(Map<String, dynamic> json) {
     return Appointment(
       id: (json['id'] ?? '').toString(),
       patientId: (json['patientId'] ?? '').toString(),
+      patientName: (json['patientName'] ?? '').toString(),
+      patientCode: (json['patientCode'] ?? '').toString(),
       appointmentDate: (json['appointmentDate'] ?? '').toString(),
       appointmentTime: (json['appointmentTime'] ?? '').toString(),
       status: (json['status'] ?? 'Booked').toString(),

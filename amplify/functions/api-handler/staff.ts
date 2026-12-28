@@ -16,7 +16,8 @@ import {
   AdminDisableUserCommand,
   CognitoIdentityProviderClient,
 } from '@aws-sdk/client-cognito-identity-provider';
-import { GetCommand, PutCommand, QueryCommand, ScanCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { GetCommand, PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { scanAll } from '../shared/ddb-pagination';
 import { randomUUID } from 'node:crypto';
 import {
   assertNonEmptyString,
@@ -81,8 +82,7 @@ export async function createClinic(caller: CallerContext, args: Record<string, u
  */
 export async function listClinics(caller: CallerContext) {
   if (caller.role === 'Admin') {
-    const res = await ddb.send(new ScanCommand({ TableName: process.env.CLINIC_TABLE! }));
-    return res.Items ?? [];
+    return scanAll(ddb, { TableName: process.env.CLINIC_TABLE! });
   }
 
   // Non-admin clinic staff can only see their own clinic.

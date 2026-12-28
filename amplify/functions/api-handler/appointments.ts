@@ -6,7 +6,8 @@
  * Security note: Clinic-scoped via Cognito JWT; Admin and Billing cannot book/check-in.
  */
 
-import { GetCommand, PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { GetCommand, PutCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { queryAll } from '../shared/ddb-pagination';
 import { randomUUID } from 'node:crypto';
 import {
   assertNonEmptyString,
@@ -72,17 +73,42 @@ export async function bookAppointment(caller: CallerContext, args: Record<string
 export async function listAppointments(caller: CallerContext) {
   requireRole(caller, ['Doctor', 'Reception', 'Assistant']);
 
-  const res = await ddb.send(
-    new QueryCommand({
-      TableName: process.env.APPOINTMENT_TABLE!,
-      IndexName: 'byClinic',
-      KeyConditionExpression: 'clinicId = :cid',
-      FilterExpression: '#s = :st',
-      ExpressionAttributeNames: { '#s': 'status' },
-      ExpressionAttributeValues: { ':cid': caller.clinicId, ':st': 'Booked' },
+  const items = await queryAll(ddb, {
+    TableName: process.env.APPOINTMENT_TABLE!,
+    IndexName: 'byClinic',
+    KeyConditionExpression: 'clinicId = :cid',
+    FilterExpression: '#s = :st',
+    ExpressionAttributeNames: { '#s': 'status' },
+    ExpressionAttributeValues: { ':cid': caller.clinicId, ':st': 'Booked' },
+  });
+
+  // Enrich with basic patient identity (name + P-code) so Reception never sees raw UUIDs.
+  const uniquePids = Array.from(
+    new Set(items.map((a) => String(a.patientId ?? '')).filter(Boolean))
+  );
+  const patientLookup = new Map<string, { name: string; patientCode: string }>();
+  await Promise.all(
+    uniquePids.map(async (pid) => {
+      const pRes = await ddb.send(
+        new GetCommand({ TableName: process.env.PATIENT_TABLE!, Key: { id: pid } })
+      );
+      if (pRes.Item) {
+        patientLookup.set(pid, {
+          name: String(pRes.Item.name ?? ''),
+          patientCode: String(pRes.Item.patientCode ?? ''),
+        });
+      }
     })
   );
-  return res.Items ?? [];
+
+  return items.map((a) => {
+    const p = patientLookup.get(String(a.patientId ?? ''));
+    return {
+      ...a,
+      patientName: p?.name ?? '',
+      patientCode: p?.patientCode ?? '',
+    };
+  });
 }
 
 /**
