@@ -98,17 +98,23 @@ class _BodyMapWidgetState extends State<BodyMapWidget> {
 
     return Column(
       children: [
-        Wrap(
-          spacing: 6,
-          children: [1.0, 1.5, 2.5]
-              .map(
-                (z) => ChoiceChip(
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [1.0, 1.5, 2.5].map((z) {
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                child: ChoiceChip(
+                  visualDensity: VisualDensity.compact,
+                  labelPadding: const EdgeInsets.symmetric(horizontal: 6),
                   label: Text('Zoom ${z == 1.0 ? '1' : z}×'),
                   selected: _zoom == z,
                   onSelected: (_) => _setZoom(z),
                 ),
-              )
-              .toList(),
+              );
+            }).toList(),
+          ),
         ),
         const SizedBox(height: 8),
         LayoutBuilder(

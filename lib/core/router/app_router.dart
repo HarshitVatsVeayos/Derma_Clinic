@@ -41,7 +41,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       }
       final role = authState.user?.role;
       if (onLogin) {
-        return role == StaffRole.admin ? '/admin/onboard' : '/queue';
+        if (role == StaffRole.admin) return '/admin/onboard';
+        if (role == StaffRole.doctor) return '/dashboard';
+        return '/queue';
       }
 
       // Enforce role-based route access.
@@ -99,7 +101,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               queueEntryId: state.uri.queryParameters['queueId'],
             ),
           ),
-          GoRoute(path: '/photos', builder: (_, __) => const PhotosPage()),
+          GoRoute(
+            path: '/photos',
+            builder: (_, state) => PhotosPage(
+              initialPatientId: state.uri.queryParameters['patientId'],
+            ),
+          ),
           GoRoute(path: '/records', builder: (_, __) => const RecordsPage()),
           GoRoute(
             path: '/my-settings/letterhead',

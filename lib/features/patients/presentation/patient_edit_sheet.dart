@@ -177,6 +177,7 @@ class _PatientEditSheetState extends ConsumerState<PatientEditSheet> {
           .read(queueRepositoryProvider)
           .addToQueue(patientId: widget.patient.id, visitTime: hhmm);
       ref.invalidate(queueControllerProvider);
+      ref.invalidate(queueControllerProvider);
       setState(() => _message = 'Added to today\'s IST queue.');
     } catch (e) {
       setState(() => _message = e.toString().replaceFirst('Exception: ', ''));

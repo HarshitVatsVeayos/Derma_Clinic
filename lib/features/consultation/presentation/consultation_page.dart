@@ -8,11 +8,13 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/motion.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../patients/domain/patient.dart';
 import '../../patients/presentation/patients_page.dart';
+import '../../queue/presentation/queue_page.dart';
 import '../../records/presentation/records_page.dart';
 import '../data/consultation_repository.dart';
 import '../domain/consultation_models.dart';
@@ -336,7 +338,10 @@ class _ConsultationPageState extends ConsumerState<ConsultationPage> {
             message: 'Register a patient before starting consultation.',
           );
         }
-        final pid = _selectedPatientId ?? patients.first.id;
+        if (_selectedPatientId == null) {
+          return _buildPatientPickerGate(context, patients);
+        }
+        final pid = _selectedPatientId!;
         final patient = patients.firstWhere(
           (p) => p.id == pid,
           orElse: () => patients.first,
@@ -517,6 +522,12 @@ class _ConsultationPageState extends ConsumerState<ConsultationPage> {
                       child: ConsultationPhotosCard(
                         patientId: patient.id,
                         visitId: draft.visit?.id,
+                        pins: draft.pins,
+                        locked: locked,
+                        onEnsureVisit: () async {
+                          final v = await _ensureDraftVisit(patient.id, draft);
+                          return v.id;
+                        },
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -673,25 +684,16 @@ class _ConsultationPageState extends ConsumerState<ConsultationPage> {
                 runSpacing: 8,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  SizedBox(
-                    width: 260,
-                    child: DropdownButtonFormField<String>(
-                      value: patient.id,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Patient',
-                        isDense: true,
-                      ),
-                      items: patients
-                          .map(
-                            (p) => DropdownMenuItem(
-                              value: p.id,
-                              child: Text('${p.name} (${p.patientCode})'),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: (v) => setState(() => _selectedPatientId = v),
+                  Chip(
+                    avatar: const Icon(Icons.person_outline, size: 18),
+                    label: Text(
+                      '${patient.name} (${patient.patientCode})',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
+                  ),
+                  TextButton(
+                    onPressed: () => setState(() => _selectedPatientId = null),
+                    child: const Text('Switch'),
                   ),
                   Chip(
                     label: Text(badgeText),
@@ -802,6 +804,80 @@ class _ConsultationPageState extends ConsumerState<ConsultationPage> {
           ],
         ),
       ),
+    );
+  }
+
+  /// Shown when Consultation is opened directly from the sidebar without a selected patient.
+  Widget _buildPatientPickerGate(BuildContext context, List<Patient> patients) {
+    final queueItems =
+        ref.watch(queueControllerProvider).valueOrNull ?? const [];
+    final activeQueue = queueItems
+        .where((q) => q.status == 'InConsultation' || q.status == 'Waiting')
+        .toList();
+
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Start or Resume Consultation',
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  "Select a patient from Today's Active Queue to start or resume a consultation.",
+                ),
+                const SizedBox(height: 16),
+                if (activeQueue.isEmpty)
+                  const EmptyView(
+                    message:
+                        "No active patients in Today's Queue (Waiting or In consultation).",
+                  )
+                else ...[
+                  const Text(
+                    "Today's Active Queue",
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 6),
+                  ...activeQueue.map((q) {
+                    final pt = patients
+                        .where((p) => p.id == q.patientId)
+                        .firstOrNull;
+                    return ListTile(
+                      dense: true,
+                      leading: CircleAvatar(child: Text('${q.tokenNumber}')),
+                      title: Text(
+                        pt != null
+                            ? '${pt.name} (${pt.patientCode})'
+                            : 'Patient ${q.patientId}',
+                      ),
+                      subtitle: Text('${q.visitTime} • ${q.status}'),
+                      trailing: ElevatedButton(
+                        onPressed: () =>
+                            setState(() => _selectedPatientId = q.patientId),
+                        child: const Text('Open'),
+                      ),
+                    );
+                  }),
+                ],
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: () => context.go('/queue'),
+                  icon: const Icon(Icons.view_list_rounded),
+                  label: const Text('Go to Queue'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

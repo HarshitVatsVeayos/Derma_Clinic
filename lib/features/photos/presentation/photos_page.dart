@@ -18,7 +18,8 @@ import '../data/photo_repository.dart';
 
 /// Clinical photos, consent, upload, and before/after comparison screen.
 class PhotosPage extends ConsumerStatefulWidget {
-  const PhotosPage({super.key});
+  const PhotosPage({super.key, this.initialPatientId});
+  final String? initialPatientId;
 
   @override
   ConsumerState<PhotosPage> createState() => _PhotosPageState();
@@ -33,6 +34,13 @@ class _PhotosPageState extends ConsumerState<PhotosPage> {
   String? _statusMessage;
   List<PhotoRecord> _photos = [];
   String? _beforeUrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedPatientId = widget.initialPatientId;
+  }
+
   String? _afterUrl;
 
   Future<void> _setConsent(bool granted) async {
@@ -102,7 +110,19 @@ class _PhotosPageState extends ConsumerState<PhotosPage> {
       _statusMessage = null;
     });
     try {
-      final picked = await _picker.pickImage(source: source);
+      XFile? picked;
+      try {
+        picked = await _picker.pickImage(source: source);
+      } catch (_) {
+        if (source == ImageSource.camera) {
+          picked = await _picker.pickImage(source: ImageSource.gallery);
+        } else {
+          rethrow;
+        }
+      }
+      if (picked == null && source == ImageSource.camera) {
+        picked = await _picker.pickImage(source: ImageSource.gallery);
+      }
       if (picked == null) return;
 
       final rawBytes = await picked.readAsBytes();
@@ -182,31 +202,40 @@ class _PhotosPageState extends ConsumerState<PhotosPage> {
                     ),
                   ],
                 ),
-                SizedBox(
-                  width: 240,
-                  child: DropdownButtonFormField<String>(
-                    value: current.id,
-                    decoration: const InputDecoration(labelText: 'Patient'),
-                    items: patients
-                        .map(
-                          (p) => DropdownMenuItem(
-                            value: p.id,
-                            child: Text(p.name),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (v) {
-                      setState(() {
-                        _selectedPatientId = v;
-                        _selectedLesionId = null;
-                        _photos = [];
-                        _beforeUrl = null;
-                        _afterUrl = null;
-                        _statusMessage = null;
-                      });
-                    },
+                if (widget.initialPatientId != null)
+                  Chip(
+                    avatar: const Icon(Icons.person_outline, size: 18),
+                    label: Text(
+                      '${current.name} (${current.patientCode})',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  )
+                else
+                  SizedBox(
+                    width: 240,
+                    child: DropdownButtonFormField<String>(
+                      value: current.id,
+                      decoration: const InputDecoration(labelText: 'Patient'),
+                      items: patients
+                          .map(
+                            (p) => DropdownMenuItem(
+                              value: p.id,
+                              child: Text(p.name),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (v) {
+                        setState(() {
+                          _selectedPatientId = v;
+                          _selectedLesionId = null;
+                          _photos = [];
+                          _beforeUrl = null;
+                          _afterUrl = null;
+                          _statusMessage = null;
+                        });
+                      },
+                    ),
                   ),
-                ),
               ],
             ),
             const SizedBox(height: 14),

@@ -8,6 +8,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/config/amplify_config.dart';
+import 'core/config/app_flavor.dart';
 import 'core/router/app_router.dart';
 import 'core/session/idle_logout_wrapper.dart';
 import 'core/theme/app_theme.dart';
@@ -37,7 +38,7 @@ class VeayosDermaApp extends ConsumerWidget {
 
     if (startupError != null) {
       return MaterialApp(
-        title: 'VEAYOS Derma ClinicalOS',
+        title: AppConfig.flavor.appTitle,
         theme: lightTheme,
         darkTheme: darkTheme,
         themeMode: themeMode,
@@ -55,7 +56,7 @@ class VeayosDermaApp extends ConsumerWidget {
     final router = ref.watch(appRouterProvider);
     return IdleLogoutWrapper(
       child: MaterialApp.router(
-        title: 'VEAYOS Derma ClinicalOS',
+        title: AppConfig.flavor.appTitle,
         debugShowCheckedModeBanner: false,
         theme: lightTheme,
         darkTheme: darkTheme,

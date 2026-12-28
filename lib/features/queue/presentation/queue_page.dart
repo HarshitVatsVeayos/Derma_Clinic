@@ -8,12 +8,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/motion.dart';
 import '../../../core/widgets/state_views.dart';
+import '../../../core/widgets/veayos_snackbar.dart';
 import '../../auth/domain/auth_user.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../records/presentation/records_page.dart';
 import '../data/queue_repository.dart';
 import '../domain/queue_entry.dart';
+import 'queue_entry_row.dart';
 
 /// Loads booked appointments via [QueueRepository].
 final appointmentsProvider = FutureProvider<List<Appointment>>((ref) {
@@ -184,26 +187,32 @@ class _QueuePageState extends ConsumerState<QueuePage> {
                       : null,
                 );
               }
-              return Card(
+              return AnimatedPageEntry(
                 child: Column(
-                  children: entries.map((q) {
-                    return ListTile(
-                      leading: CircleAvatar(
-                        backgroundColor: VeayosColors.headerBlue,
-                        foregroundColor: Colors.white,
-                        child: Text('${q.tokenNumber}'),
+                  children: List.generate(entries.length, (i) {
+                    final q = entries[i];
+                    return QueueEntryRow(
+                      entry: q,
+                      index: i,
+                      isDoctor: isDoctor,
+                      canChangeStatus: canChangeStatus,
+                      busy: _busy,
+                      onChangeStatus: (next) async {
+                        await _setStatus(q.id, next);
+                        if (!context.mounted) return;
+                        final label = next == 'InConsultation'
+                            ? 'In consultation'
+                            : next;
+                        VeayosSnackBar.showSuccess(
+                          context,
+                          '${q.patientName.isNotEmpty ? q.patientName : 'Patient'} moved to $label',
+                        );
+                      },
+                      onOpenConsultation: () => context.go(
+                        '/consultation?patientId=${q.patientId}&queueId=${q.id}',
                       ),
-                      title: Text(
-                        '${q.patientName.isNotEmpty ? q.patientName : 'Patient'} (${q.patientCode.isNotEmpty ? q.patientCode : q.patientId.substring(0, 6)}) • ${q.visitTime}',
-                      ),
-                      subtitle: Text(
-                        'IST Date: ${q.visitDate} • Status: ${q.statusLabel}',
-                      ),
-                      trailing: _busy || !canChangeStatus
-                          ? null
-                          : _buildAction(q, isDoctor),
                     );
-                  }).toList(),
+                  }),
                 ),
               );
             },
@@ -257,32 +266,5 @@ class _QueuePageState extends ConsumerState<QueuePage> {
         ],
       ),
     );
-  }
-
-  Widget? _buildAction(QueueEntry q, bool isDoctor) {
-    if (q.status == 'Done') {
-      return OutlinedButton(
-        onPressed: () => _setStatus(q.id, 'Waiting'),
-        child: const Text('Reopen'),
-      );
-    }
-    if (q.status == 'Waiting') {
-      return ElevatedButton(
-        onPressed: () => _setStatus(q.id, 'InConsultation'),
-        child: const Text('Move to consultation'),
-      );
-    }
-    if (isDoctor) {
-      return ElevatedButton(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: VeayosColors.brandTeal,
-        ),
-        onPressed: () => context.go(
-          '/consultation?patientId=${q.patientId}&queueId=${q.id}',
-        ),
-        child: const Text('Open consultation'),
-      );
-    }
-    return const Chip(label: Text('In consultation'));
   }
 }

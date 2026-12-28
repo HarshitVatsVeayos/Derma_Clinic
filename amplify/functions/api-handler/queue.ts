@@ -175,22 +175,33 @@ export async function addToQueue(caller: CallerContext, args: Record<string, unk
 export async function listQueue(caller: CallerContext, args: Record<string, unknown> = {}) {
   requireRole(caller, ['Doctor', 'Reception', 'Assistant', 'Billing']);
   const limit = typeof args.limit === 'number' && args.limit > 0 ? Math.min(args.limit, 50) : 25;
-  const exclusiveStartKey = decodeNextToken(args.nextToken);
+  const decoded = decodeNextToken(args.nextToken);
+  const offset = typeof decoded?.offset === 'number' ? decoded.offset : 0;
   const visitDate = todayIst();
 
-  const res = await ddb.send(
-    new QueryCommand({
-      TableName: process.env.QUEUE_TABLE!,
-      IndexName: 'byClinic',
-      KeyConditionExpression: 'clinicId = :cid',
-      FilterExpression: 'visitDate = :vd',
-      ExpressionAttributeValues: { ':cid': caller.clinicId, ':vd': visitDate },
-      Limit: limit,
-      ExclusiveStartKey: exclusiveStartKey,
-    })
-  );
+  // Loop DynamoDB pages so previous days' entries never cause an empty page for today.
+  const allToday: Record<string, unknown>[] = [];
+  let lastKey: Record<string, unknown> | undefined;
+  do {
+    const res = await ddb.send(
+      new QueryCommand({
+        TableName: process.env.QUEUE_TABLE!,
+        IndexName: 'byClinic',
+        KeyConditionExpression: 'clinicId = :cid',
+        FilterExpression: 'visitDate = :vd',
+        ExpressionAttributeValues: { ':cid': caller.clinicId, ':vd': visitDate },
+        ExclusiveStartKey: lastKey,
+      })
+    );
+    allToday.push(...((res.Items ?? []) as Record<string, unknown>[]));
+    lastKey = res.LastEvaluatedKey as Record<string, unknown> | undefined;
+  } while (lastKey);
 
-  const rawItems = res.Items ?? [];
+  allToday.sort(
+    (a, b) => Number(a.tokenNumber ?? 0) - Number(b.tokenNumber ?? 0)
+  );
+  const rawItems = allToday.slice(offset, offset + limit);
+  const nextOffset = offset + rawItems.length < allToday.length ? offset + rawItems.length : null;
   const patientIds = Array.from(new Set(rawItems.map((q) => String(q.patientId ?? '')).filter(Boolean)));
   const patientMap = new Map<string, { name: string; patientCode: string }>();
 
@@ -221,10 +232,9 @@ export async function listQueue(caller: CallerContext, args: Record<string, unkn
         patientName: p?.name ?? '',
         patientCode: p?.patientCode ?? '',
       };
-    })
-    .sort((a, b) => Number((a as { tokenNumber?: number }).tokenNumber ?? 0) - Number((b as { tokenNumber?: number }).tokenNumber ?? 0));
+    });
 
-  return { items, nextToken: encodeNextToken(res.LastEvaluatedKey) };
+  return { items, nextToken: nextOffset !== null ? encodeNextToken({ offset: nextOffset }) : null };
 }
 
 /**

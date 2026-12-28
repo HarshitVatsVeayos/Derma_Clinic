@@ -42,6 +42,8 @@ class PdfGenerator {
     LetterheadLayoutSpec layoutSpec = const LetterheadLayoutSpec(),
     Uint8List? letterheadBytes,
     List<Uint8List> photoBytesList = const [],
+    List<({String category, String date, Uint8List bytes})> labeledPhotos =
+        const [],
   }) async {
     final resolvedTheme = theme ?? await loadNotoTheme();
     final doc = pw.Document(theme: resolvedTheme);
@@ -129,8 +131,14 @@ class PdfGenerator {
       ),
     );
 
-    // Doctor-only clinical photo appendix (skips corrupt images gracefully).
-    if (photoBytesList.isNotEmpty) {
+    // Doctor-only clinical photo appendix grouped by Before / After / General.
+    final effectivePhotos = labeledPhotos.isNotEmpty
+        ? labeledPhotos
+        : photoBytesList
+              .map((b) => (category: 'Clinical', date: rx.visitDate, bytes: b))
+              .toList();
+
+    if (effectivePhotos.isNotEmpty) {
       final validWidgets = <pw.Widget>[
         pw.Text(
           'Clinical Photos Appendix (Confidential — Doctor Only)',
@@ -138,29 +146,44 @@ class PdfGenerator {
         ),
         pw.SizedBox(height: 10),
       ];
-      for (int i = 0; i < photoBytesList.length; i++) {
-        try {
-          final img = pw.MemoryImage(photoBytesList[i]);
-          validWidgets.add(
-            pw.Padding(
-              padding: const pw.EdgeInsets.only(bottom: 12),
-              child: pw.Column(
-                crossAxisAlignment: pw.CrossAxisAlignment.start,
-                children: [
-                  pw.Text('Clinical Photo #${i + 1}'),
-                  pw.SizedBox(height: 4),
-                  pw.ConstrainedBox(
-                    constraints: const pw.BoxConstraints(maxHeight: 220),
-                    child: pw.Image(img, fit: pw.BoxFit.contain),
-                  ),
-                ],
-              ),
+      final categories = ['Before', 'After', 'General', 'Clinical'];
+      for (final cat in categories) {
+        final group = effectivePhotos.where((p) => p.category == cat).toList();
+        if (group.isEmpty) continue;
+        validWidgets.add(
+          pw.Padding(
+            padding: const pw.EdgeInsets.only(top: 6, bottom: 6),
+            child: pw.Text(
+              '$cat Photos (${group.length})',
+              style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold),
             ),
-          );
-        } catch (_) {
-          validWidgets.add(
-            pw.Text('Clinical Photo #${i + 1}: unreadable image skipped.'),
-          );
+          ),
+        );
+        for (int i = 0; i < group.length; i++) {
+          final item = group[i];
+          try {
+            final img = pw.MemoryImage(item.bytes);
+            validWidgets.add(
+              pw.Padding(
+                padding: const pw.EdgeInsets.only(bottom: 12),
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Text('$cat Photo #${i + 1} • ${item.date}'),
+                    pw.SizedBox(height: 4),
+                    pw.ConstrainedBox(
+                      constraints: const pw.BoxConstraints(maxHeight: 220),
+                      child: pw.Image(img, fit: pw.BoxFit.contain),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          } catch (_) {
+            validWidgets.add(
+              pw.Text('$cat Photo #${i + 1}: unreadable image skipped.'),
+            );
+          }
         }
       }
       doc.addPage(

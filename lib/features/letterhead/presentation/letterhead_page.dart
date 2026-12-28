@@ -439,7 +439,7 @@ class _A4PreviewComparisonDialogState
                                 Text(
                                   'Patient: Sample Patient, 28 F\nDiagnosis: Acne vulgaris\nRx: Adapalene 0.1% gel — Nightly',
                                   style: TextStyle(
-                                    color: Color(0xFF0F2744),
+                                    color: VeayosColors.lightText,
                                     fontSize: 12,
                                   ),
                                 ),

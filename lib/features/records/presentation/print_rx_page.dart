@@ -9,21 +9,32 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/widgets/state_views.dart';
+import '../../../core/widgets/white_paper_preview.dart';
 import '../../auth/domain/auth_user.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../consultation/data/consultation_repository.dart';
 import '../../consultation/domain/consultation_models.dart';
+import '../../consultation/presentation/cards/consultation_photos_card.dart';
 import '../../letterhead/data/letterhead_repository.dart';
 import '../../letterhead/domain/letterhead_models.dart';
+import '../../photos/data/photo_repository.dart';
 import '../data/pdf_generator.dart';
 
-/// Fetches a printable prescription by [visitId] from the server.
+/// Fetches printable prescription by [visitId] from the server.
 final printableRxProvider =
     FutureProvider.family<PrintablePrescription, String>((ref, visitId) {
       return ref
           .watch(consultationRepositoryProvider)
           .getPrintablePrescription(visitId);
     });
+
+/// Doctor-only visit lookup used on Print Rx to resolve patientId for clinical photos.
+final _visitForPrintProvider = FutureProvider.family<Visit?, String>((
+  ref,
+  visitId,
+) {
+  return ref.watch(consultationRepositoryProvider).fetchVisit(visitId);
+});
 
 /// Printable prescription screen.
 class PrintRxPage extends ConsumerStatefulWidget {
@@ -38,6 +49,7 @@ class _PrintRxPageState extends ConsumerState<PrintRxPage> {
   final _visitIdCtrl = TextEditingController();
   String? _activeVisitId;
   bool _busy = false;
+  final Set<String> _excludedPhotoIds = {};
 
   @override
   void initState() {
@@ -55,6 +67,7 @@ class _PrintRxPageState extends ConsumerState<PrintRxPage> {
   Future<void> _printVariant(
     PrintablePrescription rx, {
     required bool withPhotos,
+    List<PhotoRecord> selectedPhotos = const [],
   }) async {
     setState(() => _busy = true);
     try {
@@ -77,10 +90,29 @@ class _PrintRxPageState extends ConsumerState<PrintRxPage> {
         final lhBytes = approved?.viewUrl != null
             ? await repo.downloadBytes(approved!.viewUrl!)
             : null;
+
+        final labeledPhotos =
+            <({String category, String date, Uint8List bytes})>[];
+        if (withPhotos && selectedPhotos.isNotEmpty) {
+          final photoRepo = ref.read(photoRepositoryProvider);
+          for (final p in selectedPhotos) {
+            final url = await photoRepo.getViewUrl(p.id);
+            final bytes = await repo.downloadBytes(url);
+            if (bytes != null) {
+              labeledPhotos.add((
+                category: p.category,
+                date: p.capturedDate,
+                bytes: bytes,
+              ));
+            }
+          }
+        }
+
         pdfBytes = await PdfGenerator.buildPrescriptionPdf(
           rx,
           layoutSpec: approved?.layoutSpec ?? const LetterheadLayoutSpec(),
           letterheadBytes: lhBytes,
+          labeledPhotos: labeledPhotos,
         );
         if (pdfRef.mode == 'put') {
           await repo.uploadPdfBytes(pdfRef.url, pdfBytes);
@@ -169,47 +201,147 @@ class _PrintRxPageState extends ConsumerState<PrintRxPage> {
                   onRetry: () =>
                       ref.invalidate(printableRxProvider(_activeVisitId!)),
                 ),
-                data: (rx) => Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          rx.clinicName,
-                          style: Theme.of(context).textTheme.titleLarge
-                              ?.copyWith(fontWeight: FontWeight.w800),
+                data: (rx) => WhitePaperPreview(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        rx.clinicName,
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w800,
                         ),
-                        Text(
-                          '${rx.doctorName} (${rx.doctorQualification}) • Reg: ${rx.doctorRegistrationNo}',
-                        ),
-                        Text(rx.clinicAddress),
-                        const Divider(height: 24),
-                        Text(
-                          'Patient: ${rx.patientName}, ${rx.patientAge} ${rx.patientSex} • Allergies: ${rx.patientAllergies}',
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'Diagnosis: ${rx.diagnosis}',
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        const SizedBox(height: 10),
-                        if (rx.medicines.isEmpty)
-                          const Text('No medicines prescribed.')
-                        else
-                          ...rx.medicines.map(
-                            (m) => Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 2),
-                              child: Text(
-                                '• ${m.medicine} — ${m.plainLanguagePreview}',
-                              ),
+                      ),
+                      Text(
+                        '${rx.doctorName} (${rx.doctorQualification}) • Reg: ${rx.doctorRegistrationNo}',
+                      ),
+                      Text(rx.clinicAddress),
+                      const Divider(height: 24),
+                      Text(
+                        'Patient: ${rx.patientName}, ${rx.patientAge} ${rx.patientSex} • Allergies: ${rx.patientAllergies}',
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Diagnosis: ${rx.diagnosis}',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 10),
+                      if (rx.medicines.isEmpty)
+                        const Text('No medicines prescribed.')
+                      else
+                        ...rx.medicines.map(
+                          (m) => Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 2),
+                            child: Text(
+                              '• ${m.medicine} — ${m.plainLanguagePreview}',
                             ),
                           ),
-                        const SizedBox(height: 10),
-                        Text(
-                          'Follow-up: ${rx.followUpDate.isEmpty ? 'Not planned' : rx.followUpDate}',
                         ),
-                        const SizedBox(height: 16),
+                      const SizedBox(height: 10),
+                      Text(
+                        'Follow-up: ${rx.followUpDate.isEmpty ? 'Not planned' : rx.followUpDate}',
+                      ),
+                      const SizedBox(height: 16),
+                      if (isDoctor) ...[
+                        Builder(
+                          builder: (ctx) {
+                            final visit = ref
+                                .watch(_visitForPrintProvider(rx.visitId))
+                                .valueOrNull;
+                            final allPhotos = visit == null
+                                ? const <PhotoRecord>[]
+                                : (ref
+                                          .watch(
+                                            visitPhotosProvider(
+                                              visit.patientId,
+                                            ),
+                                          )
+                                          .valueOrNull ??
+                                      const <PhotoRecord>[]);
+                            final visitPhotos = allPhotos
+                                .where((p) => p.visitId == rx.visitId)
+                                .toList();
+                            final selected = visitPhotos
+                                .where((p) => !_excludedPhotoIds.contains(p.id))
+                                .toList();
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (visitPhotos.isNotEmpty) ...[
+                                  Text(
+                                    'Clinical Photos for Doctor-only PDF (${selected.length}/${visitPhotos.length} selected)',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  Wrap(
+                                    spacing: 8,
+                                    children: visitPhotos.map((p) {
+                                      final checked = !_excludedPhotoIds
+                                          .contains(p.id);
+                                      return FilterChip(
+                                        label: Text(
+                                          '${p.category} (${p.capturedDate})',
+                                        ),
+                                        selected: checked,
+                                        onSelected: (v) => setState(() {
+                                          if (v) {
+                                            _excludedPhotoIds.remove(p.id);
+                                          } else {
+                                            _excludedPhotoIds.add(p.id);
+                                          }
+                                        }),
+                                      );
+                                    }).toList(),
+                                  ),
+                                  const SizedBox(height: 10),
+                                ],
+                                Wrap(
+                                  spacing: 10,
+                                  runSpacing: 8,
+                                  children: [
+                                    ElevatedButton.icon(
+                                      onPressed: _busy
+                                          ? null
+                                          : () => _printVariant(
+                                              rx,
+                                              withPhotos: false,
+                                            ),
+                                      icon: const Icon(Icons.print_outlined),
+                                      label: const Text('Print without photos'),
+                                    ),
+                                    OutlinedButton.icon(
+                                      onPressed: _busy
+                                          ? null
+                                          : () => _printVariant(
+                                              rx,
+                                              withPhotos: true,
+                                              selectedPhotos: selected,
+                                            ),
+                                      icon: const Icon(
+                                        Icons.photo_library_outlined,
+                                      ),
+                                      label: Text(
+                                        selected.isEmpty
+                                            ? 'Print with photos (Doctor)'
+                                            : 'Print with ${selected.length} photo(s) (Doctor)',
+                                      ),
+                                    ),
+                                    OutlinedButton.icon(
+                                      onPressed: _busy
+                                          ? null
+                                          : () => _send7DayLink(rx),
+                                      icon: const Icon(Icons.link_outlined),
+                                      label: const Text(
+                                        'Send 7-day link (stub)',
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                      ] else
                         Wrap(
                           spacing: 10,
                           runSpacing: 8,
@@ -221,14 +353,6 @@ class _PrintRxPageState extends ConsumerState<PrintRxPage> {
                               icon: const Icon(Icons.print_outlined),
                               label: const Text('Print without photos'),
                             ),
-                            if (isDoctor)
-                              OutlinedButton.icon(
-                                onPressed: _busy
-                                    ? null
-                                    : () => _printVariant(rx, withPhotos: true),
-                                icon: const Icon(Icons.photo_library_outlined),
-                                label: const Text('Print with photos (Doctor)'),
-                              ),
                             OutlinedButton.icon(
                               onPressed: _busy ? null : () => _send7DayLink(rx),
                               icon: const Icon(Icons.link_outlined),
@@ -236,8 +360,7 @@ class _PrintRxPageState extends ConsumerState<PrintRxPage> {
                             ),
                           ],
                         ),
-                      ],
-                    ),
+                    ],
                   ),
                 ),
               ),

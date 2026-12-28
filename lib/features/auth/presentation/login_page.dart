@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/connectivity_provider.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/app_download_dialog.dart';
 import '../../../core/widgets/state_views.dart';
 import '../domain/auth_user.dart';
 import 'auth_controller.dart';
@@ -26,6 +27,14 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   final _passwordCtrl = TextEditingController();
   final _newPassCtrl = TextEditingController();
   final _confirmPassCtrl = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) maybeShowWebDownloadPopup(context);
+    });
+  }
 
   @override
   void dispose() {
@@ -169,6 +178,14 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                       : const Text('Set new password and sign in'),
                 ),
               ],
+              const SizedBox(height: 12),
+              TextButton.icon(
+                onPressed: () => showAppDownloadDialog(context),
+                icon: const Icon(Icons.download_outlined, size: 18),
+                label: const Text(
+                  'Download App (Windows • macOS • Android • iOS)',
+                ),
+              ),
             ],
           ),
         ),
@@ -264,43 +281,170 @@ class _ShowcasePane extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Container(
-            width: 170,
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Image.asset('design/veayos-logo.png', fit: BoxFit.contain),
+          Row(
+            children: [
+              Container(
+                width: 56,
+                height: 56,
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Image.asset(
+                  'design/veayos-logo.png',
+                  fit: BoxFit.contain,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.24),
+                  ),
+                ),
+                child: const Text(
+                  'VEAYOS DERMA CLINICALOS',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.2,
+                  ),
+                ),
+              ),
+            ],
           ),
           const Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'VEAYOS DERMA CLINICALOS',
-                style: TextStyle(
-                  color: Colors.white70,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.2,
-                ),
-              ),
-              SizedBox(height: 10),
-              Text(
-                'Sign in with your clinic email and password',
+                'Precision Dermatology,\nFrom Intake to Follow-up',
                 style: TextStyle(
                   color: Colors.white,
-                  fontSize: 28,
+                  fontSize: 30,
+                  height: 1.18,
                   fontWeight: FontWeight.w800,
                 ),
               ),
-              SizedBox(height: 10),
+              SizedBox(height: 12),
               Text(
-                'Your Cognito account determines your clinic and workspace role automatically.',
-                style: TextStyle(color: Colors.white70, fontSize: 15),
+                'One clinical workspace for lesion mapping, consent-gated photography, billing, and A4 prescriptions.',
+                style: TextStyle(
+                  color: Colors.white70,
+                  fontSize: 14.5,
+                  height: 1.45,
+                ),
+              ),
+              SizedBox(height: 24),
+              _ShowcaseFeatureTile(
+                icon: Icons.accessibility_new_outlined,
+                title: '8-Mode Skin Atlas & Lesion Tracking',
+                subtitle:
+                    'Front, back, face, scalp, palms, nails & child maps with persistent lesion IDs.',
+              ),
+              SizedBox(height: 12),
+              _ShowcaseFeatureTile(
+                icon: Icons.photo_camera_back_outlined,
+                title: 'Consent-Gated Clinical Photos',
+                subtitle:
+                    'EXIF-stripped Before/After comparisons linked directly to visits and lesions.',
+              ),
+              SizedBox(height: 12),
+              _ShowcaseFeatureTile(
+                icon: Icons.receipt_long_outlined,
+                title: 'Clinic-Isolated Billing & A4 Print',
+                subtitle:
+                    'GST-ready invoices, immutable Rx versions & clinic letterhead approval.',
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          Row(
+            children: [
+              Icon(
+                Icons.verified_user_outlined,
+                size: 16,
+                color: Colors.white.withValues(alpha: 0.78),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'Role-isolated workspace  •  Encrypted clinic records',
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.78),
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ShowcaseFeatureTile extends StatelessWidget {
+  const _ShowcaseFeatureTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: VeayosColors.brandTealBright.withValues(alpha: 0.22),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, color: VeayosColors.brandTealBright, size: 20),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  subtitle,
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    fontSize: 12,
+                    height: 1.35,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );

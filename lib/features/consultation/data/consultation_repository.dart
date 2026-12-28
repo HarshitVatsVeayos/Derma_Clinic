@@ -171,6 +171,24 @@ class ConsultationRepository {
     );
   }
 
+  /// Fetches a Visit by [visitId] (Doctor-only on server; includes patientId).
+  Future<Visit?> fetchVisit(String visitId) async {
+    const doc = r'''
+      query FetchVisit($visitId: String!) {
+        fetchVisit(visitId: $visitId)
+      }
+    ''';
+    final data = await _client.query(
+      'fetchVisit',
+      doc,
+      variables: {'visitId': visitId},
+    );
+    if (data is! Map<String, dynamic>) return null;
+    final rawVisit = data['visit'];
+    if (rawVisit is Map<String, dynamic>) return Visit.fromJson(rawVisit);
+    return Visit.fromJson(data);
+  }
+
   /// Creates or updates a LesionPin with normalized 0..1 coordinates and persistent [lesionCode].
   Future<LesionPin> upsertLesionPin({
     required String visitId,
