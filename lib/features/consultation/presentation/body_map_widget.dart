@@ -82,7 +82,7 @@ class _BodyMapWidgetState extends State<BodyMapWidget> {
       AtlasMode.scalp => 240 / 200,
       AtlasMode.palmsSoles => 260 / 240,
       AtlasMode.nails => 1.0,
-      AtlasMode.childBody => 300 / 160,
+      AtlasMode.childBody || AtlasMode.childBack => 300 / 160,
       AtlasMode.front || AtlasMode.back => 384 / 130,
     };
   }

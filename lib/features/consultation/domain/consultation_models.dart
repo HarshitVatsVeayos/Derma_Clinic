@@ -56,7 +56,7 @@ class PinCoordinates {
     return -1;
   }
 
-  /// Maps normalized (x, y) on [side] (any of the 7 AtlasMode keys) to an anatomical zone code.
+  /// Maps normalized (x, y) on [side] (any of the 8 AtlasMode keys) to an anatomical zone code.
   static String zoneForPoint(String side, double x, double y) {
     if (side == 'face') {
       if (y < 0.32) return 'FH';

@@ -9,7 +9,7 @@
 import 'package:flutter/foundation.dart';
 import 'consultation_models.dart';
 
-/// All 7 supported dermatology 2D atlas modes (3D comes later).
+/// All 8 supported dermatology 2D atlas modes (3D comes later).
 enum AtlasMode {
   front('front', 'Front'),
   back('back', 'Back'),
@@ -17,7 +17,8 @@ enum AtlasMode {
   scalp('scalp', 'Scalp'),
   palmsSoles('palms_soles', 'Palms & Soles'),
   nails('nails', 'Nails'),
-  childBody('child_body', 'Child Body');
+  childBody('child_body', 'Child Front'),
+  childBack('child_back', 'Child Back');
 
   const AtlasMode(this.key, this.label);
   final String key;

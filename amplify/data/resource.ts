@@ -35,8 +35,39 @@ const schema = a
         adultDefaultAtlasMode: a.string(),
         childDefaultAtlasMode: a.string(),
         activeLetterheadTemplateId: a.string(),
+        dashboardTemplate: a.string(),
+        city: a.string(),
+        state: a.string(),
+        pincode: a.string(),
+        contactPhone: a.string(),
+        whatsappNumber: a.string(),
         language: a.string(),
         plan: a.string(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    DoctorPermit: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        permitType: a.string().required(),
+        permitNumber: a.string().required(),
+        issuingAuthority: a.string().required(),
+        issuedDate: a.string().required(),
+        expiryDate: a.string().required(),
+        status: a.string().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    DoctorChangeLog: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        actorStaffId: a.string().required(),
+        section: a.string().required(),
+        summary: a.string().required(),
+        diffJson: a.json().required(),
+        occurredAt: a.string().required(),
       })
       .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
 
@@ -52,6 +83,31 @@ const schema = a
         qualification: a.string(),
         registrationNo: a.string(),
         isActive: a.boolean().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    DoctorPermit: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        permitType: a.string().required(),
+        permitNumber: a.string().required(),
+        issuingAuthority: a.string().required(),
+        issuedDate: a.string().required(),
+        expiryDate: a.string().required(),
+        status: a.string().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    DoctorChangeLog: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        actorStaffId: a.string().required(),
+        section: a.string().required(),
+        summary: a.string().required(),
+        diffJson: a.json().required(),
+        occurredAt: a.string().required(),
       })
       .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
 
@@ -80,6 +136,31 @@ const schema = a
       })
       .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
 
+    DoctorPermit: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        permitType: a.string().required(),
+        permitNumber: a.string().required(),
+        issuingAuthority: a.string().required(),
+        issuedDate: a.string().required(),
+        expiryDate: a.string().required(),
+        status: a.string().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    DoctorChangeLog: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        actorStaffId: a.string().required(),
+        section: a.string().required(),
+        summary: a.string().required(),
+        diffJson: a.json().required(),
+        occurredAt: a.string().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
     Appointment: a
       .model({
         id: a.id().required(),
@@ -88,6 +169,31 @@ const schema = a
         appointmentDate: a.string().required(),
         appointmentTime: a.string().required(),
         status: a.string().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    DoctorPermit: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        permitType: a.string().required(),
+        permitNumber: a.string().required(),
+        issuingAuthority: a.string().required(),
+        issuedDate: a.string().required(),
+        expiryDate: a.string().required(),
+        status: a.string().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    DoctorChangeLog: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        actorStaffId: a.string().required(),
+        section: a.string().required(),
+        summary: a.string().required(),
+        diffJson: a.json().required(),
+        occurredAt: a.string().required(),
       })
       .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
 
@@ -101,6 +207,31 @@ const schema = a
         visitTime: a.string().required(),
         status: a.string().required(),
         ownershipMode: a.string().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    DoctorPermit: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        permitType: a.string().required(),
+        permitNumber: a.string().required(),
+        issuingAuthority: a.string().required(),
+        issuedDate: a.string().required(),
+        expiryDate: a.string().required(),
+        status: a.string().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    DoctorChangeLog: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        actorStaffId: a.string().required(),
+        section: a.string().required(),
+        summary: a.string().required(),
+        diffJson: a.json().required(),
+        occurredAt: a.string().required(),
       })
       .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
 
@@ -140,6 +271,31 @@ const schema = a
       })
       .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
 
+    DoctorPermit: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        permitType: a.string().required(),
+        permitNumber: a.string().required(),
+        issuingAuthority: a.string().required(),
+        issuedDate: a.string().required(),
+        expiryDate: a.string().required(),
+        status: a.string().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    DoctorChangeLog: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        actorStaffId: a.string().required(),
+        section: a.string().required(),
+        summary: a.string().required(),
+        diffJson: a.json().required(),
+        occurredAt: a.string().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
     LesionPin: a
       .model({
         id: a.id().required(),
@@ -159,6 +315,31 @@ const schema = a
       })
       .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
 
+    DoctorPermit: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        permitType: a.string().required(),
+        permitNumber: a.string().required(),
+        issuingAuthority: a.string().required(),
+        issuedDate: a.string().required(),
+        expiryDate: a.string().required(),
+        status: a.string().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    DoctorChangeLog: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        actorStaffId: a.string().required(),
+        section: a.string().required(),
+        summary: a.string().required(),
+        diffJson: a.json().required(),
+        occurredAt: a.string().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
     Prescription: a
       .model({
         id: a.id().required(),
@@ -169,6 +350,31 @@ const schema = a
         items: a.json().required(),
         followUpDate: a.string(),
         isArchived: a.boolean().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    DoctorPermit: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        permitType: a.string().required(),
+        permitNumber: a.string().required(),
+        issuingAuthority: a.string().required(),
+        issuedDate: a.string().required(),
+        expiryDate: a.string().required(),
+        status: a.string().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    DoctorChangeLog: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        actorStaffId: a.string().required(),
+        section: a.string().required(),
+        summary: a.string().required(),
+        diffJson: a.json().required(),
+        occurredAt: a.string().required(),
       })
       .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
 
@@ -185,6 +391,31 @@ const schema = a
       })
       .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
 
+    DoctorPermit: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        permitType: a.string().required(),
+        permitNumber: a.string().required(),
+        issuingAuthority: a.string().required(),
+        issuedDate: a.string().required(),
+        expiryDate: a.string().required(),
+        status: a.string().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    DoctorChangeLog: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        actorStaffId: a.string().required(),
+        section: a.string().required(),
+        summary: a.string().required(),
+        diffJson: a.json().required(),
+        occurredAt: a.string().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
     Consent: a
       .model({
         id: a.id().required(),
@@ -195,6 +426,31 @@ const schema = a
         recordedAt: a.string(),
         withdrawnAt: a.string(),
         recordedByStaffId: a.string().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    DoctorPermit: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        permitType: a.string().required(),
+        permitNumber: a.string().required(),
+        issuingAuthority: a.string().required(),
+        issuedDate: a.string().required(),
+        expiryDate: a.string().required(),
+        status: a.string().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    DoctorChangeLog: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        actorStaffId: a.string().required(),
+        section: a.string().required(),
+        summary: a.string().required(),
+        diffJson: a.json().required(),
+        occurredAt: a.string().required(),
       })
       .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
 
@@ -211,6 +467,31 @@ const schema = a
         balancePaise: a.integer().required(),
         status: a.string().required(),
         voided: a.boolean().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    DoctorPermit: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        permitType: a.string().required(),
+        permitNumber: a.string().required(),
+        issuingAuthority: a.string().required(),
+        issuedDate: a.string().required(),
+        expiryDate: a.string().required(),
+        status: a.string().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    DoctorChangeLog: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        actorStaffId: a.string().required(),
+        section: a.string().required(),
+        summary: a.string().required(),
+        diffJson: a.json().required(),
+        occurredAt: a.string().required(),
       })
       .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
 
@@ -231,6 +512,31 @@ const schema = a
       })
       .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
 
+    DoctorPermit: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        permitType: a.string().required(),
+        permitNumber: a.string().required(),
+        issuingAuthority: a.string().required(),
+        issuedDate: a.string().required(),
+        expiryDate: a.string().required(),
+        status: a.string().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    DoctorChangeLog: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        actorStaffId: a.string().required(),
+        section: a.string().required(),
+        summary: a.string().required(),
+        diffJson: a.json().required(),
+        occurredAt: a.string().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
     AuditLog: a
       .model({
         id: a.id().required(),
@@ -240,6 +546,31 @@ const schema = a
         action: a.string().required(),
         targetType: a.string().required(),
         targetId: a.string().required(),
+        occurredAt: a.string().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    DoctorPermit: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        permitType: a.string().required(),
+        permitNumber: a.string().required(),
+        issuingAuthority: a.string().required(),
+        issuedDate: a.string().required(),
+        expiryDate: a.string().required(),
+        status: a.string().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    DoctorChangeLog: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        actorStaffId: a.string().required(),
+        section: a.string().required(),
+        summary: a.string().required(),
+        diffJson: a.json().required(),
         occurredAt: a.string().required(),
       })
       .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
@@ -256,6 +587,31 @@ const schema = a
       })
       .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
 
+    DoctorPermit: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        permitType: a.string().required(),
+        permitNumber: a.string().required(),
+        issuingAuthority: a.string().required(),
+        issuedDate: a.string().required(),
+        expiryDate: a.string().required(),
+        status: a.string().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    DoctorChangeLog: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        actorStaffId: a.string().required(),
+        section: a.string().required(),
+        summary: a.string().required(),
+        diffJson: a.json().required(),
+        occurredAt: a.string().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
     MessageLog: a
       .model({
         id: a.id().required(),
@@ -265,6 +621,31 @@ const schema = a
         channel: a.string().required(),
         status: a.string().required(),
         expiresAt: a.string().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    DoctorPermit: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        permitType: a.string().required(),
+        permitNumber: a.string().required(),
+        issuingAuthority: a.string().required(),
+        issuedDate: a.string().required(),
+        expiryDate: a.string().required(),
+        status: a.string().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    DoctorChangeLog: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        actorStaffId: a.string().required(),
+        section: a.string().required(),
+        summary: a.string().required(),
+        diffJson: a.json().required(),
+        occurredAt: a.string().required(),
       })
       .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
 
@@ -754,6 +1135,83 @@ const schema = a
         visitId: a.string().required(),
         channel: a.string().required(),
       })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(apiHandler)),
+
+    // Doctor Dashboard (Parity Item 1 — Doctor only)
+    fetchDoctorDashboardMetrics: a
+      .query()
+      .arguments({
+        window: a.string().required(),
+        referenceDate: a.string(),
+      })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(apiHandler)),
+
+    setDashboardTemplate: a
+      .mutation()
+      .arguments({ template: a.string().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(apiHandler)),
+
+    // Doctor Self-Service MY SETTINGS (Parity Item 7 — Doctor only)
+    getDoctorProfileSettings: a
+      .query()
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(apiHandler)),
+
+    updateDoctorProfileSettings: a
+      .mutation()
+      .arguments({
+        doctorName: a.string(),
+        qualification: a.string(),
+        registrationNo: a.string(),
+        clinicName: a.string(),
+        address: a.string(),
+        city: a.string(),
+        state: a.string(),
+        pincode: a.string(),
+        contactPhone: a.string(),
+        whatsappNumber: a.string(),
+      })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(apiHandler)),
+
+    fetchDoctorPermits: a
+      .query()
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(apiHandler)),
+
+    upsertDoctorPermit: a
+      .mutation()
+      .arguments({
+        permitId: a.string(),
+        permitType: a.string().required(),
+        permitNumber: a.string().required(),
+        issuingAuthority: a.string().required(),
+        issuedDate: a.string().required(),
+        expiryDate: a.string().required(),
+      })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(apiHandler)),
+
+    removeDoctorPermit: a
+      .mutation()
+      .arguments({ permitId: a.string().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(apiHandler)),
+
+    logSecurityChange: a
+      .mutation()
+      .arguments({ summary: a.string().required() })
       .returns(a.json())
       .authorization((allow) => [allow.authenticated()])
       .handler(a.handler.function(apiHandler)),

@@ -320,8 +320,14 @@ void paintFace(Canvas canvas, Size size, Color skinColor) {
   canvas.restore();
 }
 
-/// Draws the pediatric Child Body silhouette with realistic lighting & creases.
-void paintChildBody(Canvas canvas, Size size, Color skinColor) {
+/// Draws the pediatric Child Front or Back silhouette with realistic lighting & creases.
+void paintChildBody(
+  Canvas canvas,
+  Size size,
+  Color skinColor, {
+  String side = 'front',
+}) {
+  final isFront = side == 'front';
   paintClinicalEnvironment(canvas, size);
   final stroke = Paint()
     ..color = const Color(0xFF542D1C).withValues(alpha: 0.72)
@@ -349,17 +355,25 @@ void paintChildBody(Canvas canvas, Size size, Color skinColor) {
     headPath,
     headRect,
     skinColor,
-    seed: 31,
+    seed: isFront ? 31 : 41,
     hair: false,
   );
   canvas.drawPath(headPath, stroke);
-  canvas.drawArc(
-    Rect.fromCenter(center: const Offset(80, 36), width: 56, height: 50),
-    3.14,
-    3.14,
-    false,
-    hair,
-  );
+  if (isFront) {
+    canvas.drawArc(
+      Rect.fromCenter(center: const Offset(80, 36), width: 56, height: 50),
+      3.14,
+      3.14,
+      false,
+      hair,
+    );
+  } else {
+    // Back of head covered with hair down to the nape.
+    canvas.drawOval(
+      Rect.fromCenter(center: const Offset(80, 40), width: 56, height: 58),
+      hair,
+    );
+  }
 
   final body = Path()
     ..moveTo(70, 74)
@@ -390,21 +404,85 @@ void paintChildBody(Canvas canvas, Size size, Color skinColor) {
     body,
     bBounds,
     skinColor,
-    seed: 37,
+    seed: isFront ? 37 : 47,
     hair: false,
   );
   canvas.drawPath(body, stroke);
-  drawSkinCrease(
-    canvas,
-    const Offset(54, 212),
-    const Offset(68, 212),
-    curve: 2,
-  );
-  drawSkinCrease(
-    canvas,
-    const Offset(92, 212),
-    const Offset(106, 212),
-    curve: 2,
-  );
+  if (isFront) {
+    // Clavicles, navel, and anterior knee creases.
+    drawSkinCrease(
+      canvas,
+      const Offset(62, 92),
+      const Offset(76, 94),
+      curve: 2,
+    );
+    drawSkinCrease(
+      canvas,
+      const Offset(98, 92),
+      const Offset(84, 94),
+      curve: 2,
+    );
+    canvas.drawCircle(
+      const Offset(80, 162),
+      1.6,
+      Paint()..color = const Color(0xFF542D1C).withValues(alpha: 0.45),
+    );
+    drawSkinCrease(
+      canvas,
+      const Offset(54, 212),
+      const Offset(68, 212),
+      curve: 2,
+    );
+    drawSkinCrease(
+      canvas,
+      const Offset(92, 212),
+      const Offset(106, 212),
+      curve: 2,
+    );
+  } else {
+    // Spine furrow, scapular, gluteal, and popliteal creases.
+    drawSkinCrease(
+      canvas,
+      const Offset(80, 86),
+      const Offset(80, 172),
+      curve: 0,
+    );
+    drawSkinCrease(
+      canvas,
+      const Offset(56, 104),
+      const Offset(72, 124),
+      curve: 3,
+    );
+    drawSkinCrease(
+      canvas,
+      const Offset(104, 104),
+      const Offset(88, 124),
+      curve: -3,
+    );
+    drawSkinCrease(
+      canvas,
+      const Offset(52, 186),
+      const Offset(76, 188),
+      curve: 3,
+    );
+    drawSkinCrease(
+      canvas,
+      const Offset(84, 188),
+      const Offset(108, 186),
+      curve: 3,
+    );
+    drawSkinCrease(
+      canvas,
+      const Offset(54, 214),
+      const Offset(68, 214),
+      curve: -2,
+    );
+    drawSkinCrease(
+      canvas,
+      const Offset(92, 214),
+      const Offset(106, 214),
+      curve: -2,
+    );
+  }
   canvas.restore();
 }

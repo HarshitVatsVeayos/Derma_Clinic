@@ -61,17 +61,22 @@ void main() {
       expect(ctrl.activeMode, AtlasMode.face);
     });
 
-    test('maps zones for scalp, palms_soles, nails, and child_body', () {
-      expect(PinCoordinates.zoneForPoint('scalp', 0.5, 0.5), 'SC-VX');
-      expect(PinCoordinates.zoneForPoint('palms_soles', 0.25, 0.25), 'PL-R');
-      expect(PinCoordinates.zoneForPoint('palms_soles', 0.75, 0.75), 'SL-L');
-      expect(PinCoordinates.zoneForPoint('nails', 0.1, 0.25), 'FN-1');
-      expect(PinCoordinates.zoneForPoint('nails', 0.9, 0.75), 'TN-5');
-      expect(PinCoordinates.zoneForPoint('child_body', 0.5, 0.1), 'H2');
-    });
+    test(
+      'maps zones for scalp, palms_soles, nails, child_body, and child_back',
+      () {
+        expect(PinCoordinates.zoneForPoint('scalp', 0.5, 0.5), 'SC-VX');
+        expect(PinCoordinates.zoneForPoint('palms_soles', 0.25, 0.25), 'PL-R');
+        expect(PinCoordinates.zoneForPoint('palms_soles', 0.75, 0.75), 'SL-L');
+        expect(PinCoordinates.zoneForPoint('nails', 0.1, 0.25), 'FN-1');
+        expect(PinCoordinates.zoneForPoint('nails', 0.9, 0.75), 'TN-5');
+        expect(PinCoordinates.zoneForPoint('child_body', 0.5, 0.1), 'H2');
+        expect(PinCoordinates.zoneForPoint('child_back', 0.5, 0.1), 'H3');
+        expect(PinCoordinates.zoneForPoint('child_back', 0.5, 0.3), 'B1');
+      },
+    );
 
     testWidgets(
-      'renders all 7 AtlasMode drawings and preserves pin across screen sizes',
+      'renders all 8 AtlasMode drawings and preserves pin across screen sizes',
       (tester) async {
         final ctrl = LesionPinController(
           initialPins: const [

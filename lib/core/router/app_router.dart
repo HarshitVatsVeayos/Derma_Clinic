@@ -10,6 +10,10 @@ import '../../features/auth/domain/auth_user.dart';
 import '../../features/auth/presentation/auth_controller.dart';
 import '../../features/auth/presentation/login_page.dart';
 import '../../features/consultation/presentation/consultation_page.dart';
+import '../../features/dashboard/presentation/dashboard_page.dart';
+import '../../features/doctor_settings/presentation/permits_settings_page.dart';
+import '../../features/doctor_settings/presentation/profile_settings_page.dart';
+import '../../features/doctor_settings/presentation/security_settings_page.dart';
 import '../../features/letterhead/presentation/letterhead_page.dart';
 import '../../features/patients/presentation/patient_profile_page.dart';
 import '../../features/patients/presentation/patients_page.dart';
@@ -40,7 +44,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       final role = authState.user?.role;
       final loc = state.matchedLocation;
       if (loc == '/consultation' && role != StaffRole.doctor) return '/queue';
-      if (loc == '/my-settings/letterhead' && role != StaffRole.doctor) {
+      if (loc == '/dashboard' && role != StaffRole.doctor) return '/queue';
+      if (loc.startsWith('/my-settings/') && role != StaffRole.doctor) {
         return '/queue';
       }
       if (loc == '/photos' &&
@@ -67,6 +72,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (_, state, child) =>
             VeayosShell(currentRoute: state.matchedLocation, child: child),
         routes: [
+          GoRoute(
+            path: '/dashboard',
+            builder: (_, __) => const DashboardPage(),
+          ),
           GoRoute(path: '/queue', builder: (_, __) => const QueuePage()),
           GoRoute(path: '/patients', builder: (_, __) => const PatientsPage()),
           GoRoute(
@@ -86,6 +95,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/my-settings/letterhead',
             builder: (_, __) => const LetterheadPage(),
+          ),
+          GoRoute(
+            path: '/my-settings/profile',
+            builder: (_, __) => const ProfileSettingsPage(),
+          ),
+          GoRoute(
+            path: '/my-settings/permits',
+            builder: (_, __) => const PermitsSettingsPage(),
+          ),
+          GoRoute(
+            path: '/my-settings/security',
+            builder: (_, __) => const SecuritySettingsPage(),
           ),
           GoRoute(
             path: '/print-rx',

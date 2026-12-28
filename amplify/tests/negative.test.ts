@@ -601,6 +601,99 @@ async function runTests() {
   assert.equal(linkData.messageLog.status, 'sent');
   console.log('PASS [verified]: Letterhead versioning/approval, separated S3 print prefixes, Billing denial & 7-day stub link verified');
 
+  // ---------------------------------------------------------------------------
+  // 16. Parity Items 1 & 7: Doctor Dashboard, Profile Diff Log & Soft-Deleted Permits
+  // ---------------------------------------------------------------------------
+  await expectRejected('Reception calling fetchDoctorDashboardMetrics', () =>
+    rawGraphQL(gqlUrl, recAToken, `query { fetchDoctorDashboardMetrics(window: "weekly") }`)
+  );
+  await expectRejected('Billing calling fetchDoctorDashboardMetrics', () =>
+    rawGraphQL(gqlUrl, bilAToken, `query { fetchDoctorDashboardMetrics(window: "monthly") }`)
+  );
+  await expectRejected('Reception calling setDashboardTemplate', () =>
+    rawGraphQL(gqlUrl, recAToken, `mutation { setDashboardTemplate(template: "consult_focus") }`)
+  );
+  await expectRejected('Billing calling getDoctorProfileSettings', () =>
+    rawGraphQL(gqlUrl, bilAToken, `query { getDoctorProfileSettings }`)
+  );
+  await expectRejected('Reception calling upsertDoctorPermit', () =>
+    rawGraphQL(
+      gqlUrl,
+      recAToken,
+      `mutation { upsertDoctorPermit(permitType: "MCI", permitNumber: "123", issuingAuthority: "NMC", issuedDate: "2026-01-01", expiryDate: "2028-01-01") }`
+    )
+  );
+
+  // Doctor A fetches dashboard metrics (weekly) and sets template to consult_focus.
+  const dashRes = await rawGraphQL(
+    gqlUrl,
+    docAToken,
+    `query { fetchDoctorDashboardMetrics(window: "weekly") }`
+  );
+  const dashData = JSON.parse(dashRes.body.data!.fetchDoctorDashboardMetrics as string) as {
+    window: string;
+    series: Array<{ isFuture: boolean; visitCount: number | null }>;
+    totalRevenuePaise: number;
+  };
+  assert.equal(dashData.window, 'weekly');
+  assert.equal(dashData.series.length, 7);
+  assert.equal(typeof dashData.totalRevenuePaise, 'number');
+
+  const tplRes = await rawGraphQL(
+    gqlUrl,
+    docAToken,
+    `mutation { setDashboardTemplate(template: "consult_focus") }`
+  );
+  assert.ok(!tplRes.body.errors?.length, `setDashboardTemplate errors: ${JSON.stringify(tplRes.body.errors)}`);
+  assert.equal(
+    (JSON.parse(tplRes.body.data!.setDashboardTemplate as string) as { dashboardTemplate: string })
+      .dashboardTemplate,
+    'consult_focus'
+  );
+
+  // Doctor A updates profile city and verifies DoctorChangeLog entry.
+  const profRes = await rawGraphQL(
+    gqlUrl,
+    docAToken,
+    `mutation { updateDoctorProfileSettings(city: "Mumbai", pincode: "400001") }`
+  );
+  assert.ok(!profRes.body.errors?.length, `updateDoctorProfileSettings errors: ${JSON.stringify(profRes.body.errors)}`);
+  const profData = JSON.parse(profRes.body.data!.updateDoctorProfileSettings as string) as {
+    city: string;
+    changeLogs: Array<{ section: string; summary: string }>;
+  };
+  assert.equal(profData.city, 'Mumbai');
+  assert.ok(profData.changeLogs.some((l) => l.section === 'profile'));
+
+  // Doctor A creates and soft-deletes a permit; Doctor B cannot delete Doctor A's permit.
+  const permRes = await rawGraphQL(
+    gqlUrl,
+    docAToken,
+    `mutation { upsertDoctorPermit(permitType: "State Medical Reg", permitNumber: "MH-9988", issuingAuthority: "MMC", issuedDate: "2025-01-01", expiryDate: "2027-01-01") }`
+  );
+  assert.ok(!permRes.body.errors?.length, `upsertDoctorPermit errors: ${JSON.stringify(permRes.body.errors)}`);
+  const permit = JSON.parse(permRes.body.data!.upsertDoctorPermit as string) as { id: string; status: string };
+  assert.equal(permit.status, 'active');
+
+  await expectRejected('Doctor B soft-deleting Doctor A permit', () =>
+    rawGraphQL(gqlUrl, docBToken, `mutation ($id: String!) { removeDoctorPermit(permitId: $id) }`, {
+      id: permit.id,
+    })
+  );
+
+  const remRes = await rawGraphQL(
+    gqlUrl,
+    docAToken,
+    `mutation ($id: String!) { removeDoctorPermit(permitId: $id) }`,
+    { id: permit.id }
+  );
+  assert.ok(!remRes.body.errors?.length, `removeDoctorPermit errors: ${JSON.stringify(remRes.body.errors)}`);
+  assert.equal(
+    (JSON.parse(remRes.body.data!.removeDoctorPermit as string) as { status: string }).status,
+    'removed'
+  );
+  console.log('PASS [verified]: Doctor Dashboard metrics, template picker, MY SETTINGS profile diff & permit soft-delete verified');
+
   console.log('All negative security tests passed.');
 }
 

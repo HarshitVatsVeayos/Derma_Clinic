@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../features/auth/domain/auth_user.dart';
 import '../../features/auth/presentation/auth_controller.dart';
+import '../../features/doctor_settings/data/doctor_settings_repository.dart';
 import '../../features/records/presentation/records_page.dart';
 import '../network/connectivity_provider.dart';
 import '../theme/app_theme.dart';
@@ -33,6 +34,12 @@ class NavDestination {
 
 /// All Today-scope routes; filtered per Cognito [StaffRole].
 const List<NavDestination> veayosDestinations = [
+  NavDestination(
+    route: '/dashboard',
+    label: 'Dashboard',
+    icon: Icons.analytics_outlined,
+    allowedRoles: [StaffRole.doctor],
+  ),
   NavDestination(
     route: '/queue',
     label: 'Queue',
@@ -238,6 +245,9 @@ class VeayosShell extends ConsumerWidget {
     final clinicName = canReadClinic
         ? (ref.watch(clinicSettingsProvider).valueOrNull?.name ?? '')
         : '';
+    final doctorDisplayName = user?.role == StaffRole.doctor
+        ? (ref.watch(doctorProfileProvider).valueOrNull?.doctorName ?? '')
+        : '';
 
     return Scaffold(
       // On narrow screens, provide a clean AppBar for the hamburger drawer trigger.
@@ -269,6 +279,7 @@ class VeayosShell extends ConsumerWidget {
               child: VeayosSidebar(
                 user: user,
                 clinicName: clinicName,
+                displayName: doctorDisplayName,
                 items: items,
                 currentRoute: currentRoute,
                 themeMode: themeMode,
@@ -296,6 +307,7 @@ class VeayosShell extends ConsumerWidget {
                     child: VeayosSidebar(
                       user: user,
                       clinicName: clinicName,
+                      displayName: doctorDisplayName,
                       items: items,
                       currentRoute: currentRoute,
                       themeMode: themeMode,

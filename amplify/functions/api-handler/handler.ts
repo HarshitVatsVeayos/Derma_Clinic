@@ -43,6 +43,15 @@ import {
   requestLetterheadUploadUrl,
   updateLetterheadLayout,
 } from './letterhead';
+import { fetchDoctorDashboardMetrics, setDashboardTemplate } from './dashboard';
+import {
+  getDoctorProfileSettings,
+  listDoctorPermits,
+  logSecurityChange,
+  removeDoctorPermit,
+  updateDoctorProfileSettings,
+  upsertDoctorPermit,
+} from './doctor_settings';
 import { getPrintPdfUrl, sendPatientRxLink } from './printing';
 import {
   listBillingPatients,
@@ -171,6 +180,26 @@ export const handler = async (event: AppSyncEvent) => {
       return getPrintPdfUrl(caller, args);
     case 'sendPatientRxLink':
       return sendPatientRxLink(caller, args);
+
+    // Doctor Dashboard (Parity Item 1)
+    case 'fetchDoctorDashboardMetrics':
+      return fetchDoctorDashboardMetrics(caller, args);
+    case 'setDashboardTemplate':
+      return setDashboardTemplate(caller, args);
+
+    // Doctor MY SETTINGS (Parity Item 7)
+    case 'getDoctorProfileSettings':
+      return getDoctorProfileSettings(caller);
+    case 'updateDoctorProfileSettings':
+      return updateDoctorProfileSettings(caller, args);
+    case 'fetchDoctorPermits':
+      return listDoctorPermits(caller);
+    case 'upsertDoctorPermit':
+      return upsertDoctorPermit(caller, args);
+    case 'removeDoctorPermit':
+      return removeDoctorPermit(caller, args);
+    case 'logSecurityChange':
+      return logSecurityChange(caller, args);
 
     default:
       throw new Error(`Unsupported operation: ${fieldName}`);

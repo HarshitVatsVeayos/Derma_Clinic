@@ -116,6 +116,8 @@ backend.apiHandler.addEnvironment('PAYMENT_TABLE', tables.Payment.tableName);
 backend.apiHandler.addEnvironment('AUDIT_LOG_TABLE', tables.AuditLog.tableName);
 backend.apiHandler.addEnvironment('LETTERHEAD_TABLE', tables.LetterheadTemplate.tableName);
 backend.apiHandler.addEnvironment('MESSAGE_LOG_TABLE', tables.MessageLog.tableName);
+backend.apiHandler.addEnvironment('DOCTOR_PERMIT_TABLE', tables.DoctorPermit.tableName);
+backend.apiHandler.addEnvironment('DOCTOR_CHANGE_LOG_TABLE', tables.DoctorChangeLog.tableName);
 backend.apiHandler.addEnvironment('PHOTO_BUCKET', photoBucket.bucketName);
 
 photoBucket.grantPut(apiLambda);

@@ -15,6 +15,7 @@ class VeayosSidebar extends StatelessWidget {
     super.key,
     required this.user,
     this.clinicName = '',
+    this.displayName = '',
     required this.items,
     required this.currentRoute,
     required this.themeMode,
@@ -25,6 +26,7 @@ class VeayosSidebar extends StatelessWidget {
 
   final AuthUser? user;
   final String clinicName;
+  final String displayName;
   final List<NavDestination> items;
   final String currentRoute;
   final ThemeMode themeMode;
@@ -137,12 +139,12 @@ class VeayosSidebar extends StatelessWidget {
                 }).toList(),
               ),
             ),
-            // MY SETTINGS block: strictly Doctor-only, built items only.
+            // MY SETTINGS block: strictly Doctor-only, pinned just above the footer.
             if (user?.role == StaffRole.doctor)
               Container(
                 width: double.infinity,
                 color: settingsBg,
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+                padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -158,6 +160,8 @@ class VeayosSidebar extends StatelessWidget {
                     const SizedBox(height: 4),
                     ListTile(
                       dense: true,
+                      minTileHeight: 28,
+                      visualDensity: const VisualDensity(vertical: -4),
                       contentPadding: const EdgeInsets.symmetric(horizontal: 6),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(8),
@@ -175,6 +179,8 @@ class VeayosSidebar extends StatelessWidget {
                     ),
                     ListTile(
                       dense: true,
+                      minTileHeight: 28,
+                      visualDensity: const VisualDensity(vertical: -4),
                       contentPadding: const EdgeInsets.symmetric(horizontal: 6),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(8),
@@ -194,6 +200,75 @@ class VeayosSidebar extends StatelessWidget {
                       ),
                       onTap: () => onNavigate('/my-settings/letterhead'),
                     ),
+                    ListTile(
+                      dense: true,
+                      minTileHeight: 28,
+                      visualDensity: const VisualDensity(vertical: -4),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      leading: Icon(
+                        Icons.person_outline_rounded,
+                        size: 18,
+                        color: text,
+                      ),
+                      title: Text(
+                        'Profile & Clinic',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: text,
+                        ),
+                      ),
+                      onTap: () => onNavigate('/my-settings/profile'),
+                    ),
+                    ListTile(
+                      dense: true,
+                      minTileHeight: 28,
+                      visualDensity: const VisualDensity(vertical: -4),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      leading: Icon(
+                        Icons.verified_user_outlined,
+                        size: 18,
+                        color: text,
+                      ),
+                      title: Text(
+                        'Permits',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: text,
+                        ),
+                      ),
+                      onTap: () => onNavigate('/my-settings/permits'),
+                    ),
+                    ListTile(
+                      dense: true,
+                      minTileHeight: 28,
+                      visualDensity: const VisualDensity(vertical: -4),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      leading: Icon(
+                        Icons.lock_outline_rounded,
+                        size: 18,
+                        color: text,
+                      ),
+                      title: Text(
+                        'Login & Security',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: text,
+                        ),
+                      ),
+                      onTap: () => onNavigate('/my-settings/security'),
+                    ),
                   ],
                 ),
               ),
@@ -208,7 +283,9 @@ class VeayosSidebar extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    user?.readableName ?? 'Clinic Staff',
+                    displayName.trim().isNotEmpty
+                        ? displayName.trim()
+                        : (user?.readableName ?? 'Clinic Staff'),
                     style: TextStyle(fontWeight: FontWeight.w800, color: text),
                   ),
                   Text(

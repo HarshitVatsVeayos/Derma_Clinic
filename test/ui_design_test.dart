@@ -119,6 +119,9 @@ void main() {
     testWidgets(
       'Selected sidebar item renders bright blue pill in Light Mode',
       (tester) async {
+        tester.view.physicalSize = const Size(1200, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
         await tester.pumpWidget(
           MaterialApp(
             theme: buildVeayosTheme(Brightness.light),
@@ -158,6 +161,9 @@ void main() {
     testWidgets(
       'Selected sidebar item renders bright blue pill in Light Mode',
       (tester) async {
+        tester.view.physicalSize = const Size(1200, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
         await tester.pumpWidget(
           MaterialApp(
             theme: buildVeayosTheme(Brightness.light),

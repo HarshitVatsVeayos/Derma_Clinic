@@ -430,7 +430,7 @@ export async function getClinicBillingSettings(caller: CallerContext) {
   };
 }
 
-const VALID_ATLAS_MODES = ['front', 'back', 'face', 'scalp', 'palms_soles', 'nails', 'child_body'];
+const VALID_ATLAS_MODES = ['front', 'back', 'face', 'scalp', 'palms_soles', 'nails', 'child_body', 'child_back'];
 
 /**
  * Updates clinic GSTIN, GST %, UPI ID, and default adult/child atlas modes (Doctor only).

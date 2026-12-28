@@ -9,7 +9,7 @@ import '../domain/lesion_pin_controller.dart';
 import 'atlas_body_painters.dart';
 import 'atlas_skin_realism.dart';
 
-/// Unified painter supporting all 7 realistic dermatology atlas modes.
+/// Unified painter supporting all 8 realistic dermatology atlas modes.
 class ReferenceAtlasPainter extends CustomPainter {
   ReferenceAtlasPainter({required this.mode, required this.skinColor});
 
@@ -26,7 +26,9 @@ class ReferenceAtlasPainter extends CustomPainter {
       case AtlasMode.face:
         paintFace(canvas, size, skinColor);
       case AtlasMode.childBody:
-        paintChildBody(canvas, size, skinColor);
+        paintChildBody(canvas, size, skinColor, side: 'front');
+      case AtlasMode.childBack:
+        paintChildBody(canvas, size, skinColor, side: 'back');
       case AtlasMode.scalp:
         _paintScalp(canvas, size);
       case AtlasMode.palmsSoles:
