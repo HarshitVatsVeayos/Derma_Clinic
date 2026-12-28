@@ -10,6 +10,7 @@ import '../../features/auth/domain/auth_user.dart';
 import '../../features/auth/presentation/auth_controller.dart';
 import '../../features/auth/presentation/login_page.dart';
 import '../../features/consultation/presentation/consultation_page.dart';
+import '../../features/patients/presentation/patient_profile_page.dart';
 import '../../features/patients/presentation/patients_page.dart';
 import '../../features/photos/presentation/photos_page.dart';
 import '../../features/queue/presentation/queue_page.dart';
@@ -64,6 +65,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         routes: [
           GoRoute(path: '/queue', builder: (_, __) => const QueuePage()),
           GoRoute(path: '/patients', builder: (_, __) => const PatientsPage()),
+          GoRoute(
+            path: '/patients/:id',
+            builder: (_, state) =>
+                PatientProfilePage(patientId: state.pathParameters['id']!),
+          ),
           GoRoute(
             path: '/consultation',
             builder: (_, state) => ConsultationPage(

@@ -226,6 +226,36 @@ class ConsultationRepository {
         .toList();
   }
 
+  /// Lists a patient's visits and lesion pins across visits (Doctor & Assistant only).
+  Future<({List<Visit> visits, List<LesionPin> pins})> fetchPatientTimeline(
+    String patientId,
+  ) async {
+    const doc = r'''
+      query FetchTimeline($patientId: String!) {
+        fetchPatientTimeline(patientId: $patientId)
+      }
+    ''';
+    final data =
+        await _client.query(
+              'fetchPatientTimeline',
+              doc,
+              variables: {'patientId': patientId},
+            )
+            as Map<String, dynamic>;
+    final rawVisits = (data['visits'] as List?) ?? const [];
+    final rawPins = (data['pins'] as List?) ?? const [];
+    return (
+      visits: rawVisits
+          .whereType<Map<String, dynamic>>()
+          .map(Visit.fromJson)
+          .toList(),
+      pins: rawPins
+          .whereType<Map<String, dynamic>>()
+          .map(LesionPin.fromJson)
+          .toList(),
+    );
+  }
+
   /// Saves medicines for a Draft visit.
   Future<void> upsertPrescription({
     required String visitId,

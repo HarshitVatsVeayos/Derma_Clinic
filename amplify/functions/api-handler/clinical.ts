@@ -311,6 +311,41 @@ export async function listPatientLesions(caller: CallerContext, args: Record<str
 }
 
 /**
+ * Lists a patient's clinical visit timeline and lesion pins across visits
+ * (Doctor & Assistant only; Reception & Billing are denied).
+ */
+export async function fetchPatientTimeline(caller: CallerContext, args: Record<string, unknown>) {
+  requireRole(caller, ['Doctor', 'Assistant']);
+  const patientId = assertNonEmptyString(args.patientId, 'patientId');
+
+  const [visitsRes, pinsRes] = await Promise.all([
+    ddb.send(
+      new QueryCommand({
+        TableName: process.env.VISIT_TABLE!,
+        IndexName: 'byClinic',
+        KeyConditionExpression: 'clinicId = :cid',
+        FilterExpression: 'patientId = :pid',
+        ExpressionAttributeValues: { ':cid': caller.clinicId, ':pid': patientId },
+      })
+    ),
+    ddb.send(
+      new QueryCommand({
+        TableName: process.env.LESION_PIN_TABLE!,
+        IndexName: 'byClinic',
+        KeyConditionExpression: 'clinicId = :cid',
+        FilterExpression: 'patientId = :pid',
+        ExpressionAttributeValues: { ':cid': caller.clinicId, ':pid': patientId },
+      })
+    ),
+  ]);
+
+  return {
+    visits: visitsRes.Items ?? [],
+    pins: pinsRes.Items ?? [],
+  };
+}
+
+/**
  * Creates or updates a Prescription on a Draft Visit (Doctor only).
  */
 export async function upsertPrescription(caller: CallerContext, args: Record<string, unknown>) {

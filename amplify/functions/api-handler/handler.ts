@@ -8,11 +8,21 @@
 
 import { getCallerContext } from '../shared/auth-context';
 import { bookAppointment, checkInAppointment, listAppointments } from './appointments';
-import { createBill, listBills, listPayments, recordPayment } from './billing';
+import {
+  createBill,
+  fetchPatientLedger,
+  getClinicBillingSettings,
+  listBills,
+  listPayments,
+  recordPayment,
+  refundPayment,
+  updateClinicBillingSettings,
+} from './billing';
 import {
   addVisitAddendum,
   createVisit,
   deleteLesionPin,
+  fetchPatientTimeline,
   finaliseVisit,
   getPrintablePrescription,
   getVisit,
@@ -109,6 +119,8 @@ export const handler = async (event: AppSyncEvent) => {
       return listLesionPins(caller, args);
     case 'fetchPatientLesions':
       return listPatientLesions(caller, args);
+    case 'fetchPatientTimeline':
+      return fetchPatientTimeline(caller, args);
     case 'upsertPrescription':
       return upsertPrescription(caller, args);
     case 'getPrintablePrescription':
@@ -119,10 +131,18 @@ export const handler = async (event: AppSyncEvent) => {
       return createBill(caller, args);
     case 'recordPayment':
       return recordPayment(caller, args);
+    case 'refundPayment':
+      return refundPayment(caller, args);
     case 'fetchBills':
       return listBills(caller);
     case 'fetchPayments':
       return listPayments(caller);
+    case 'fetchPatientLedger':
+      return fetchPatientLedger(caller, args);
+    case 'getClinicBillingSettings':
+      return getClinicBillingSettings(caller);
+    case 'updateClinicBillingSettings':
+      return updateClinicBillingSettings(caller, args);
 
     default:
       throw new Error(`Unsupported operation: ${fieldName}`);

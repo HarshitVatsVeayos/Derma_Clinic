@@ -193,3 +193,184 @@ export async function listPayments(caller: CallerContext) {
   );
   return res.Items ?? [];
 }
+
+/**
+ * Refunds part or all of an existing Payment receipt (integer paise).
+ * Enforces that total refunds against a receipt never exceed the original receipt amount,
+ * and recomputes the parent Bill's paidAmountPaise, balancePaise, and status on the server.
+ */
+export async function refundPayment(caller: CallerContext, args: Record<string, unknown>) {
+  requireRole(caller, ['Doctor', 'Reception', 'Billing']);
+  const paymentId = assertNonEmptyString(args.paymentId, 'paymentId');
+  const amountPaise = assertPositiveInt(args.amountPaise, 'amountPaise');
+
+  const origRes = await ddb.send(
+    new GetCommand({ TableName: process.env.PAYMENT_TABLE!, Key: { id: paymentId } })
+  );
+  if (!origRes.Item) {
+    throw new Error('NotFound: Receipt not found.');
+  }
+  assertSameClinic(caller, origRes.Item.clinicId as string);
+
+  const origAmount = origRes.Item.amountPaise as number;
+  if (origAmount <= 0) {
+    throw new Error('ValidationError: Cannot refund a refund entry.');
+  }
+
+  // Sum prior refunds for this receipt in the same clinic.
+  const allPayRes = await ddb.send(
+    new QueryCommand({
+      TableName: process.env.PAYMENT_TABLE!,
+      IndexName: 'byClinic',
+      KeyConditionExpression: 'clinicId = :cid',
+      FilterExpression: 'refundOfPaymentId = :pid',
+      ExpressionAttributeValues: { ':cid': caller.clinicId, ':pid': paymentId },
+    })
+  );
+  const alreadyRefunded = (allPayRes.Items ?? []).reduce(
+    (sum, p) => sum + Math.abs((p.amountPaise as number) ?? 0),
+    0
+  );
+  const remaining = origAmount - alreadyRefunded;
+  if (amountPaise > remaining) {
+    throw new Error('ValidationError: Refund cannot exceed remaining receipt amount.');
+  }
+
+  const billRes = await ddb.send(
+    new GetCommand({ TableName: process.env.BILL_TABLE!, Key: { id: origRes.Item.billId as string } })
+  );
+  if (!billRes.Item) {
+    throw new Error('NotFound: Parent bill not found.');
+  }
+
+  const refundId = randomUUID();
+  const now = new Date().toISOString();
+  const refundItem = {
+    id: refundId,
+    clinicId: caller.clinicId,
+    billId: origRes.Item.billId,
+    patientId: origRes.Item.patientId,
+    receiptCode: `RF-${refundId.slice(0, 6).toUpperCase()}`,
+    amountPaise: -amountPaise,
+    mode: origRes.Item.mode,
+    paidAt: now,
+    refundOfPaymentId: paymentId,
+    recordedByStaffId: caller.sub,
+    voided: false,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  const billTotal = billRes.Item.amountPaise as number;
+  const newPaid = Math.max(0, (billRes.Item.paidAmountPaise as number) - amountPaise);
+  const newBalance = billTotal - newPaid;
+  const newStatus = newBalance === 0 ? 'Paid' : newPaid > 0 ? 'Partial' : 'Unpaid';
+
+  const updatedBill = {
+    ...billRes.Item,
+    paidAmountPaise: newPaid,
+    balancePaise: newBalance,
+    status: newStatus,
+    updatedAt: now,
+  };
+
+  await ddb.send(new PutCommand({ TableName: process.env.PAYMENT_TABLE!, Item: refundItem }));
+  await ddb.send(new PutCommand({ TableName: process.env.BILL_TABLE!, Item: updatedBill }));
+  await writeAuditLog(process.env.AUDIT_LOG_TABLE!, caller, 'REFUND_PAYMENT', 'Payment', refundId);
+
+  return { refund: refundItem, bill: updatedBill };
+}
+
+/**
+ * Returns a patient's financial ledger (bills, payments, refunds, and server-computed totals in paise).
+ * Never includes clinical diagnosis.
+ */
+export async function fetchPatientLedger(caller: CallerContext, args: Record<string, unknown>) {
+  requireRole(caller, ['Doctor', 'Reception', 'Billing']);
+  const patientId = assertNonEmptyString(args.patientId, 'patientId');
+
+  const [billsRes, payRes] = await Promise.all([
+    ddb.send(
+      new QueryCommand({
+        TableName: process.env.BILL_TABLE!,
+        IndexName: 'byClinic',
+        KeyConditionExpression: 'clinicId = :cid',
+        FilterExpression: 'patientId = :pid',
+        ExpressionAttributeValues: { ':cid': caller.clinicId, ':pid': patientId },
+      })
+    ),
+    ddb.send(
+      new QueryCommand({
+        TableName: process.env.PAYMENT_TABLE!,
+        IndexName: 'byClinic',
+        KeyConditionExpression: 'clinicId = :cid',
+        FilterExpression: 'patientId = :pid',
+        ExpressionAttributeValues: { ':cid': caller.clinicId, ':pid': patientId },
+      })
+    ),
+  ]);
+
+  const bills = billsRes.Items ?? [];
+  const payments = payRes.Items ?? [];
+  const totalBilledPaise = bills.reduce((s, b) => s + ((b.amountPaise as number) ?? 0), 0);
+  const netPaidPaise = payments.reduce((s, p) => s + ((p.amountPaise as number) ?? 0), 0);
+  const balancePaise = totalBilledPaise - netPaidPaise;
+
+  return {
+    bills,
+    payments,
+    totalBilledPaise,
+    netPaidPaise,
+    balancePaise,
+  };
+}
+
+/**
+ * Returns clinic GST/UPI/letterhead settings (defaults gstPercent to 0).
+ */
+export async function getClinicBillingSettings(caller: CallerContext) {
+  requireRole(caller, ['Doctor', 'Reception', 'Billing']);
+  const res = await ddb.send(
+    new GetCommand({ TableName: process.env.CLINIC_TABLE!, Key: { id: caller.clinicId } })
+  );
+  const c = res.Item ?? {};
+  return {
+    clinicId: caller.clinicId,
+    name: c.name ?? '',
+    address: c.address ?? '',
+    gstin: c.gstin ?? '',
+    gstPercent: typeof c.gstPercent === 'number' ? c.gstPercent : 0,
+    upiId: c.upiId ?? '',
+  };
+}
+
+/**
+ * Updates clinic GSTIN, GST %, UPI ID, name, or address (Doctor only).
+ */
+export async function updateClinicBillingSettings(caller: CallerContext, args: Record<string, unknown>) {
+  requireRole(caller, ['Doctor']);
+  const res = await ddb.send(
+    new GetCommand({ TableName: process.env.CLINIC_TABLE!, Key: { id: caller.clinicId } })
+  );
+  if (!res.Item) {
+    throw new Error('NotFound: Clinic not found.');
+  }
+
+  const gstPercent =
+    typeof args.gstPercent === 'number' && Number.isInteger(args.gstPercent) && args.gstPercent >= 0 && args.gstPercent <= 100
+      ? args.gstPercent
+      : (res.Item.gstPercent ?? 0);
+
+  const now = new Date().toISOString();
+  const updated = {
+    ...res.Item,
+    gstin: typeof args.gstin === 'string' ? args.gstin.trim() : (res.Item.gstin ?? ''),
+    gstPercent,
+    upiId: typeof args.upiId === 'string' ? args.upiId.trim() : (res.Item.upiId ?? ''),
+    updatedAt: now,
+  };
+
+  await ddb.send(new PutCommand({ TableName: process.env.CLINIC_TABLE!, Item: updated }));
+  await writeAuditLog(process.env.AUDIT_LOG_TABLE!, caller, 'UPDATE_CLINIC_SETTINGS', 'Clinic', caller.clinicId);
+  return updated;
+}

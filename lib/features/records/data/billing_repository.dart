@@ -1,24 +1,23 @@
 // File: lib/features/records/data/billing_repository.dart
-// Purpose: Repository for listing bills/payments, issuing bills, and recording
-// payments in integer paise via AppSync.
-// Used by: records_page.dart and consultation_page.dart.
-// Security note: Server calculates paidAmountPaise, balancePaise, and status.
+// Purpose: Repository for bills, part payments, receipts, refunds, patient ledger,
+// and clinic GST/UPI settings via AppSync.
+// Used by: records_page.dart, patient_profile_page.dart, print_rx_page.dart, consultation_page.dart.
+// Security note: Server calculates all totals/balances and validates refunds.
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/data/graphql_client.dart';
 import '../domain/billing_models.dart';
 
-/// Provides [BillingRepository] to Records and Consultation screens.
+/// Provides [BillingRepository] to Records, Profile, and Consultation screens.
 final billingRepositoryProvider = Provider<BillingRepository>((ref) {
   return BillingRepository(AppSyncClient());
 });
 
-/// Handles Bill and Payment GraphQL operations.
+/// Handles Bill, Payment, Refund, Ledger, and Clinic GST settings operations.
 class BillingRepository {
   BillingRepository(this._client);
   final AppSyncClient _client;
 
-  /// Fetches all bills for the caller's clinic.
   Future<List<Bill>> fetchBills() async {
     const doc = 'query FetchBills { fetchBills }';
     final data = await _client.query('fetchBills', doc);
@@ -26,7 +25,6 @@ class BillingRepository {
     return data.whereType<Map<String, dynamic>>().map(Bill.fromJson).toList();
   }
 
-  /// Fetches all payment receipts for the caller's clinic.
   Future<List<Payment>> fetchPayments() async {
     const doc = 'query FetchPayments { fetchPayments }';
     final data = await _client.query('fetchPayments', doc);
@@ -37,7 +35,6 @@ class BillingRepository {
         .toList();
   }
 
-  /// Issues a new bill in integer paise.
   Future<void> issueBill({
     required String patientId,
     String? visitId,
@@ -83,7 +80,6 @@ class BillingRepository {
     );
   }
 
-  /// Records a payment against [billId] in integer paise.
   Future<void> recordPayment({
     required String billId,
     required int amountPaise,
@@ -98,6 +94,59 @@ class BillingRepository {
       'recordPayment',
       doc,
       variables: {'billId': billId, 'amountPaise': amountPaise, 'mode': mode},
+    );
+  }
+
+  Future<void> refundPayment({
+    required String paymentId,
+    required int amountPaise,
+  }) async {
+    const doc = r'''
+      mutation RefundPay($paymentId: String!, $amountPaise: Int!) {
+        refundPayment(paymentId: $paymentId, amountPaise: $amountPaise)
+      }
+    ''';
+    await _client.mutate(
+      'refundPayment',
+      doc,
+      variables: {'paymentId': paymentId, 'amountPaise': amountPaise},
+    );
+  }
+
+  Future<PatientLedger> fetchPatientLedger(String patientId) async {
+    const doc = r'''
+      query Ledger($patientId: String!) {
+        fetchPatientLedger(patientId: $patientId)
+      }
+    ''';
+    final data = await _client.query(
+      'fetchPatientLedger',
+      doc,
+      variables: {'patientId': patientId},
+    );
+    return PatientLedger.fromJson(data as Map<String, dynamic>);
+  }
+
+  Future<ClinicBillingSettings> getClinicSettings() async {
+    const doc = 'query GetCfg { getClinicBillingSettings }';
+    final data = await _client.query('getClinicBillingSettings', doc);
+    return ClinicBillingSettings.fromJson(data as Map<String, dynamic>);
+  }
+
+  Future<void> updateClinicSettings({
+    required String gstin,
+    required int gstPercent,
+    required String upiId,
+  }) async {
+    const doc = r'''
+      mutation UpdCfg($gstin: String, $gstPercent: Int, $upiId: String) {
+        updateClinicBillingSettings(gstin: $gstin, gstPercent: $gstPercent, upiId: $upiId)
+      }
+    ''';
+    await _client.mutate(
+      'updateClinicBillingSettings',
+      doc,
+      variables: {'gstin': gstin, 'gstPercent': gstPercent, 'upiId': upiId},
     );
   }
 }

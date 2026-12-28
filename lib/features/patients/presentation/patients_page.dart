@@ -6,6 +6,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../auth/domain/auth_user.dart';
@@ -378,13 +379,22 @@ class _PatientsPageState extends ConsumerState<PatientsPage> {
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                       subtitle: Text(details),
-                      trailing: canRegister
-                          ? IconButton(
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            tooltip: 'Patient Profile & Ledger',
+                            icon: const Icon(Icons.folder_shared_outlined),
+                            onPressed: () => context.go('/patients/${p.id}'),
+                          ),
+                          if (canRegister)
+                            IconButton(
                               tooltip: 'Edit & Consent',
                               icon: const Icon(Icons.edit_outlined),
                               onPressed: () => _openEdit(p),
-                            )
-                          : null,
+                            ),
+                        ],
+                      ),
                     );
                   }),
                   if (_nextToken != null)

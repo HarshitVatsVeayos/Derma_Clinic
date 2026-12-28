@@ -6,9 +6,11 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../consultation/data/consultation_repository.dart';
 import '../../consultation/domain/consultation_models.dart';
+import '../data/pdf_generator.dart';
 
 /// Fetches a printable prescription by [visitId] from the server.
 final printableRxProvider =
@@ -137,6 +139,22 @@ class _PrintRxPageState extends ConsumerState<PrintRxPage> {
                         const SizedBox(height: 10),
                         Text(
                           'Follow-up: ${rx.followUpDate.isEmpty ? 'Not planned' : rx.followUpDate}',
+                        ),
+                        const SizedBox(height: 16),
+                        ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: VeayosColors.brandTeal,
+                          ),
+                          onPressed: () async {
+                            final bytes =
+                                await PdfGenerator.buildPrescriptionPdf(rx);
+                            await PdfGenerator.printOrSave(
+                              bytes,
+                              'veayos-prescription.pdf',
+                            );
+                          },
+                          icon: const Icon(Icons.picture_as_pdf_outlined),
+                          label: const Text('Print / Save Prescription PDF'),
                         ),
                       ],
                     ),

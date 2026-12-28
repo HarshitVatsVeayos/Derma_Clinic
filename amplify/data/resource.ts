@@ -199,6 +199,7 @@ const schema = a
         amountPaise: a.integer().required(),
         mode: a.string().required(),
         paidAt: a.string().required(),
+        refundOfPaymentId: a.string(),
         recordedByStaffId: a.string().required(),
         voided: a.boolean().required(),
       })
@@ -492,6 +493,13 @@ const schema = a
       .authorization((allow) => [allow.authenticated()])
       .handler(a.handler.function(apiHandler)),
 
+    fetchPatientTimeline: a
+      .query()
+      .arguments({ patientId: a.string().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(apiHandler)),
+
     upsertPrescription: a
       .mutation()
       .arguments({
@@ -545,6 +553,40 @@ const schema = a
 
     fetchPayments: a
       .query()
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(apiHandler)),
+
+    refundPayment: a
+      .mutation()
+      .arguments({
+        paymentId: a.string().required(),
+        amountPaise: a.integer().required(),
+      })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(apiHandler)),
+
+    fetchPatientLedger: a
+      .query()
+      .arguments({ patientId: a.string().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(apiHandler)),
+
+    getClinicBillingSettings: a
+      .query()
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(apiHandler)),
+
+    updateClinicBillingSettings: a
+      .mutation()
+      .arguments({
+        gstin: a.string(),
+        gstPercent: a.integer(),
+        upiId: a.string(),
+      })
       .returns(a.json())
       .authorization((allow) => [allow.authenticated()])
       .handler(a.handler.function(apiHandler)),
