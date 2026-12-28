@@ -176,16 +176,36 @@ class BillingRepository {
     required String gstin,
     required int gstPercent,
     required String upiId,
+    String? adultDefaultAtlasMode,
+    String? childDefaultAtlasMode,
   }) async {
     const doc = r'''
-      mutation UpdCfg($gstin: String, $gstPercent: Int, $upiId: String) {
-        updateClinicBillingSettings(gstin: $gstin, gstPercent: $gstPercent, upiId: $upiId)
+      mutation UpdCfg(
+        $gstin: String,
+        $gstPercent: Int,
+        $upiId: String,
+        $adultDefaultAtlasMode: String,
+        $childDefaultAtlasMode: String
+      ) {
+        updateClinicBillingSettings(
+          gstin: $gstin,
+          gstPercent: $gstPercent,
+          upiId: $upiId,
+          adultDefaultAtlasMode: $adultDefaultAtlasMode,
+          childDefaultAtlasMode: $childDefaultAtlasMode
+        )
       }
     ''';
     await _client.mutate(
       'updateClinicBillingSettings',
       doc,
-      variables: {'gstin': gstin, 'gstPercent': gstPercent, 'upiId': upiId},
+      variables: {
+        'gstin': gstin,
+        'gstPercent': gstPercent,
+        'upiId': upiId,
+        'adultDefaultAtlasMode': adultDefaultAtlasMode,
+        'childDefaultAtlasMode': childDefaultAtlasMode,
+      },
     );
   }
 }

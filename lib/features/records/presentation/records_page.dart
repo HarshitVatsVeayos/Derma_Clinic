@@ -10,6 +10,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../auth/domain/auth_user.dart';
 import '../../auth/presentation/auth_controller.dart';
+import '../../consultation/domain/lesion_pin_controller.dart';
 import '../../patients/presentation/patients_page.dart';
 import '../data/billing_repository.dart';
 import '../data/pdf_generator.dart';
@@ -46,6 +47,8 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
   final _gstinCtrl = TextEditingController();
   final _gstPctCtrl = TextEditingController();
   final _upiCtrl = TextEditingController();
+  String _adultAtlasMode = 'front';
+  String _childAtlasMode = 'child_body';
   bool _gstLoaded = false;
 
   @override
@@ -218,6 +221,8 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
             gstin: _gstinCtrl.text.trim(),
             gstPercent: pct,
             upiId: _upiCtrl.text.trim(),
+            adultDefaultAtlasMode: _adultAtlasMode,
+            childDefaultAtlasMode: _childAtlasMode,
           );
       ref.invalidate(clinicSettingsProvider);
       _showMsg('Clinic GST/UPI settings saved.');
@@ -263,6 +268,8 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
       _gstinCtrl.text = settings.gstin;
       _gstPctCtrl.text = '${settings.gstPercent}';
       _upiCtrl.text = settings.upiId;
+      _adultAtlasMode = settings.adultDefaultAtlasMode;
+      _childAtlasMode = settings.childDefaultAtlasMode;
     }
 
     return RefreshIndicator(
@@ -550,9 +557,50 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
                             ),
                           ),
                         ),
+                        SizedBox(
+                          width: 190,
+                          child: DropdownButtonFormField<String>(
+                            value: _adultAtlasMode,
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              labelText: 'Default Adult Atlas',
+                            ),
+                            items: AtlasMode.values
+                                .map(
+                                  (m) => DropdownMenuItem(
+                                    value: m.key,
+                                    child: Text(m.label),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: (v) =>
+                                setState(() => _adultAtlasMode = v ?? 'front'),
+                          ),
+                        ),
+                        SizedBox(
+                          width: 190,
+                          child: DropdownButtonFormField<String>(
+                            value: _childAtlasMode,
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              labelText: 'Default Child Atlas',
+                            ),
+                            items: AtlasMode.values
+                                .map(
+                                  (m) => DropdownMenuItem(
+                                    value: m.key,
+                                    child: Text(m.label),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: (v) => setState(
+                              () => _childAtlasMode = v ?? 'child_body',
+                            ),
+                          ),
+                        ),
                         ElevatedButton(
                           onPressed: _busy ? null : _saveGstSettings,
-                          child: const Text('Save GST settings'),
+                          child: const Text('Save clinic settings'),
                         ),
                       ],
                     ),

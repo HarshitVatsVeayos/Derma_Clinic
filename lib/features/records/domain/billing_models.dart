@@ -75,7 +75,7 @@ class MoneyCalculator {
   }
 }
 
-/// Clinic billing & GST settings (defaults gstPercent to 0).
+/// Clinic billing, GST, queue ownership & default atlas settings.
 class ClinicBillingSettings {
   const ClinicBillingSettings({
     required this.clinicId,
@@ -85,6 +85,8 @@ class ClinicBillingSettings {
     required this.gstPercent,
     required this.upiId,
     this.queueOwnershipMode = 'ReceptionLed',
+    this.adultDefaultAtlasMode = 'front',
+    this.childDefaultAtlasMode = 'child_body',
   });
 
   final String clinicId;
@@ -94,6 +96,8 @@ class ClinicBillingSettings {
   final int gstPercent;
   final String upiId;
   final String queueOwnershipMode;
+  final String adultDefaultAtlasMode;
+  final String childDefaultAtlasMode;
 
   factory ClinicBillingSettings.fromJson(Map<String, dynamic> json) {
     return ClinicBillingSettings(
@@ -104,6 +108,10 @@ class ClinicBillingSettings {
       gstPercent: (json['gstPercent'] as num?)?.toInt() ?? 0,
       upiId: (json['upiId'] ?? '').toString(),
       queueOwnershipMode: (json['queueOwnershipMode'] ?? 'ReceptionLed')
+          .toString(),
+      adultDefaultAtlasMode: (json['adultDefaultAtlasMode'] ?? 'front')
+          .toString(),
+      childDefaultAtlasMode: (json['childDefaultAtlasMode'] ?? 'child_body')
           .toString(),
     );
   }

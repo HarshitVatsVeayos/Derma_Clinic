@@ -9,6 +9,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/single_line_field_row.dart';
 import '../../../patients/domain/patient.dart';
 import '../../domain/consultation_models.dart';
+import '../../domain/lesion_pin_controller.dart';
 import '../body_map_widget.dart';
 import '../consultation_draft_provider.dart';
 
@@ -44,10 +45,12 @@ class ConsultationDiagnosisCard extends StatelessWidget {
     required this.onSymptomChanged,
     required this.onSavePin,
     required this.onDeletePin,
+    this.pinController,
   });
 
   final Patient patient;
   final ConsultationDraft draft;
+  final LesionPinController? pinController;
   final bool locked;
   final bool busy;
   final List<LesionPin> historicalPins;
@@ -188,11 +191,12 @@ class ConsultationDiagnosisCard extends StatelessWidget {
             const Divider(height: 24),
             Wrap(
               spacing: 8,
-              children: ['front', 'back', 'face'].map((s) {
+              runSpacing: 6,
+              children: AtlasMode.values.map((m) {
                 return ChoiceChip(
-                  label: Text(s.toUpperCase()),
-                  selected: side == s,
-                  onSelected: (_) => onSideChanged(s),
+                  label: Text(m.label),
+                  selected: side == m.key,
+                  onSelected: (_) => onSideChanged(m.key),
                 );
               }).toList(),
             ),
@@ -207,6 +211,7 @@ class ConsultationDiagnosisCard extends StatelessWidget {
                   selectedPinIndex: editingPinIndex,
                   draftX: draftX,
                   draftY: draftY,
+                  controller: pinController,
                   onTapSkin: locked ? (_, __, ___) {} : onTapSkin,
                   onSelectPin: locked ? (_) {} : onTapPin,
                 );

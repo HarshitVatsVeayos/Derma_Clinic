@@ -449,6 +449,56 @@ async function runTests() {
   }
   console.log(`PASS [verified]: Concurrent queue check-in tokens [${concTokens.join(', ')}] unique & sorted`);
 
+  // Test 13: Clinic adult/child atlas defaults (Doctor-only) and 7-mode LesionPin side validation.
+  await expectRejected('Reception calling updateClinicBillingSettings', () =>
+    rawGraphQL(
+      gqlUrl,
+      recAToken,
+      `mutation { updateClinicBillingSettings(adultDefaultAtlasMode: "face", childDefaultAtlasMode: "child_body") }`
+    )
+  );
+  await rawGraphQL(
+    gqlUrl,
+    docAToken,
+    `mutation { updateClinicBillingSettings(adultDefaultAtlasMode: "face", childDefaultAtlasMode: "child_body") }`
+  );
+  const cfgRes = await rawGraphQL(gqlUrl, docAToken, `query { getClinicBillingSettings }`);
+  const cfg = JSON.parse(cfgRes.body.data!.getClinicBillingSettings as string) as {
+    adultDefaultAtlasMode: string;
+    childDefaultAtlasMode: string;
+  };
+  assert.equal(cfg.adultDefaultAtlasMode, 'face');
+  assert.equal(cfg.childDefaultAtlasMode, 'child_body');
+  await rawGraphQL(
+    gqlUrl,
+    docAToken,
+    `mutation { updateClinicBillingSettings(adultDefaultAtlasMode: "front", childDefaultAtlasMode: "child_body") }`
+  );
+
+  // New draft visit accepts 'scalp' and 'nails' modes and rejects unknown side.
+  const vAtlasRes = await rawGraphQL(
+    gqlUrl,
+    docAToken,
+    `mutation ($pid: String!) { startVisit(patientId: $pid, chiefComplaint: "Scalp & Nails") }`,
+    { pid: freshPatientId }
+  );
+  const vAtlas = JSON.parse(vAtlasRes.body.data!.startVisit as string) as { id: string };
+  await rawGraphQL(
+    gqlUrl,
+    docAToken,
+    `mutation ($vid: String!) { upsertLesionPin(visitId: $vid, zoneCode: "SC-VX", side: "scalp", x: 0.5, y: 0.5, lesionType: "Plaque", severity: "Mild", symptom: "Scaling") }`,
+    { vid: vAtlas.id }
+  );
+  await expectRejected('upsertLesionPin with invalid side "unknown_mode"', () =>
+    rawGraphQL(
+      gqlUrl,
+      docAToken,
+      `mutation ($vid: String!) { upsertLesionPin(visitId: $vid, zoneCode: "H2", side: "unknown_mode", x: 0.5, y: 0.5, lesionType: "Papule", severity: "Mild", symptom: "Itching") }`,
+      { vid: vAtlas.id }
+    )
+  );
+  console.log('PASS [verified]: Clinic adult/child atlas defaults & 7-mode LesionPin validation verified');
+
   console.log('All negative security tests passed.');
 }
 

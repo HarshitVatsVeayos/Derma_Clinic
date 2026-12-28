@@ -194,8 +194,8 @@ export async function upsertLesionPin(caller: CallerContext, args: Record<string
   const visit = await assertDraftVisit(caller, visitId);
 
   const side = assertNonEmptyString(args.side, 'side');
-  if (!['front', 'back', 'face'].includes(side)) {
-    throw new Error('ValidationError: side must be front, back, or face.');
+  if (!['front', 'back', 'face', 'scalp', 'palms_soles', 'nails', 'child_body'].includes(side)) {
+    throw new Error('ValidationError: Invalid atlas mode side.');
   }
   const x = assertRange01(args.x, 'x');
   const y = assertRange01(args.y, 'y');

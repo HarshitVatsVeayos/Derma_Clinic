@@ -56,7 +56,7 @@ class PinCoordinates {
     return -1;
   }
 
-  /// Maps normalized (x, y) on [side] ('front', 'back', or 'face') to an anatomical zone code.
+  /// Maps normalized (x, y) on [side] (any of the 7 AtlasMode keys) to an anatomical zone code.
   static String zoneForPoint(String side, double x, double y) {
     if (side == 'face') {
       if (y < 0.32) return 'FH';
@@ -65,18 +65,38 @@ class PinCoordinates {
       if (x > 0.62) return 'LK';
       return y > 0.58 ? 'LI' : 'NS';
     }
-    if (y < 0.16) return side == 'front' ? 'H2' : 'H3';
-    if (y < 0.22) return side == 'front' ? 'N1' : 'N2';
+    if (side == 'scalp') {
+      if (y < 0.30) return 'SC-FR'; // Frontal
+      if (y > 0.70) return 'SC-OC'; // Occipital
+      if (x < 0.34) return 'SC-RT'; // Right temporal
+      if (x > 0.66) return 'SC-LT'; // Left temporal
+      return 'SC-VX'; // Vertex
+    }
+    if (side == 'palms_soles') {
+      final isLeft = x < 0.5;
+      if (y < 0.5) return isLeft ? 'PL-R' : 'PL-L';
+      return isLeft ? 'SL-R' : 'SL-L';
+    }
+    if (side == 'nails') {
+      final digit = (x * 5).floor().clamp(0, 4) + 1;
+      return y < 0.5 ? 'FN-$digit' : 'TN-$digit';
+    }
+    if (y < 0.16) return side == 'front' || side == 'child_body' ? 'H2' : 'H3';
+    if (y < 0.22) return side == 'front' || side == 'child_body' ? 'N1' : 'N2';
     if (y < 0.52) {
-      if (x < 0.32) return side == 'front' ? 'RA' : 'LB';
-      if (x > 0.68) return side == 'front' ? 'LA' : 'RB';
-      return side == 'front'
+      if (x < 0.32) {
+        return side == 'front' || side == 'child_body' ? 'RA' : 'LB';
+      }
+      if (x > 0.68) {
+        return side == 'front' || side == 'child_body' ? 'LA' : 'RB';
+      }
+      return side == 'front' || side == 'child_body'
           ? (y < 0.36 ? 'C1' : 'A1')
           : (y < 0.36 ? 'B1' : 'B2');
     }
     return x < 0.5
-        ? (side == 'front' ? 'RL' : 'LC')
-        : (side == 'front' ? 'LL' : 'RC');
+        ? (side == 'front' || side == 'child_body' ? 'RL' : 'LC')
+        : (side == 'front' || side == 'child_body' ? 'LL' : 'RC');
   }
 }
 

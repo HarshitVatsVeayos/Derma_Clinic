@@ -13,8 +13,10 @@ import '../../../core/widgets/motion.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../patients/domain/patient.dart';
 import '../../patients/presentation/patients_page.dart';
+import '../../records/presentation/records_page.dart';
 import '../data/consultation_repository.dart';
 import '../domain/consultation_models.dart';
+import '../domain/lesion_pin_controller.dart';
 import 'cards/consultation_billing_card.dart';
 import 'cards/consultation_diagnosis_card.dart';
 import 'cards/consultation_followup_card.dart';
@@ -44,8 +46,10 @@ class ConsultationPage extends ConsumerStatefulWidget {
 
 class _ConsultationPageState extends ConsumerState<ConsultationPage> {
   final _sectionKeys = List.generate(6, (_) => GlobalKey());
+  final _pinController = LesionPinController();
   Timer? _autosaveTimer;
   String? _selectedPatientId;
+  String? _appliedDefaultForPatientId;
   bool _busy = false;
   String? _error;
 
@@ -68,6 +72,7 @@ class _ConsultationPageState extends ConsumerState<ConsultationPage> {
   @override
   void dispose() {
     _autosaveTimer?.cancel();
+    _pinController.dispose();
     super.dispose();
   }
 
@@ -355,6 +360,21 @@ class _ConsultationPageState extends ConsumerState<ConsultationPage> {
             (ledger?.bills ?? const []).any(
               (b) => b.visitId == draft.visit!.id,
             );
+        final clinicCfg = ref.watch(clinicSettingsProvider).valueOrNull;
+        if (clinicCfg != null) {
+          _pinController.adultDefaultMode = AtlasMode.fromKey(
+            clinicCfg.adultDefaultAtlasMode,
+          );
+          _pinController.childDefaultMode = AtlasMode.fromKey(
+            clinicCfg.childDefaultAtlasMode,
+          );
+        }
+        if (_appliedDefaultForPatientId != patient.id) {
+          _appliedDefaultForPatientId = patient.id;
+          _pinController.applyDefaultForAge(patient.age);
+          _side = _pinController.activeMode.key;
+        }
+        _pinController.setPins(draft.pins);
         final locked = draft.visit?.isFinalised == true;
 
         return AnimatedPageEntry(
@@ -391,6 +411,7 @@ class _ConsultationPageState extends ConsumerState<ConsultationPage> {
                       child: ConsultationDiagnosisCard(
                         patient: patient,
                         draft: draft,
+                        pinController: _pinController,
                         locked: locked,
                         busy: _busy,
                         historicalPins: historicalPins,
@@ -457,11 +478,14 @@ class _ConsultationPageState extends ConsumerState<ConsultationPage> {
                               );
                           _scheduleAutosave(patient.id);
                         },
-                        onSideChanged: (s) => setState(() {
-                          _side = s;
-                          _draftX = null;
-                          _draftY = null;
-                        }),
+                        onSideChanged: (s) {
+                          _pinController.setMode(AtlasMode.fromKey(s));
+                          setState(() {
+                            _side = s;
+                            _draftX = null;
+                            _draftY = null;
+                          });
+                        },
                         onTapSkin: (x, y, z) => setState(() {
                           _draftX = x;
                           _draftY = y;

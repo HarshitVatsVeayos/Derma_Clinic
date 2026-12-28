@@ -32,6 +32,8 @@ const schema = a
         dailyQueueDate: a.string(),
         dailyQueueSeq: a.integer(),
         queueOwnershipMode: a.string(),
+        adultDefaultAtlasMode: a.string(),
+        childDefaultAtlasMode: a.string(),
         language: a.string(),
         plan: a.string(),
       })
@@ -641,6 +643,8 @@ const schema = a
         gstin: a.string(),
         gstPercent: a.integer(),
         upiId: a.string(),
+        adultDefaultAtlasMode: a.string(),
+        childDefaultAtlasMode: a.string(),
       })
       .returns(a.json())
       .authorization((allow) => [allow.authenticated()])

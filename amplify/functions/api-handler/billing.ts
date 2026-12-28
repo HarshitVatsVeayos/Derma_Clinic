@@ -425,11 +425,15 @@ export async function getClinicBillingSettings(caller: CallerContext) {
     gstPercent: typeof c.gstPercent === 'number' ? c.gstPercent : 0,
     upiId: c.upiId ?? '',
     queueOwnershipMode: (c.queueOwnershipMode as string | undefined) ?? 'ReceptionLed',
+    adultDefaultAtlasMode: (c.adultDefaultAtlasMode as string | undefined) ?? 'front',
+    childDefaultAtlasMode: (c.childDefaultAtlasMode as string | undefined) ?? 'child_body',
   };
 }
 
+const VALID_ATLAS_MODES = ['front', 'back', 'face', 'scalp', 'palms_soles', 'nails', 'child_body'];
+
 /**
- * Updates clinic GSTIN, GST %, and UPI ID (Doctor only).
+ * Updates clinic GSTIN, GST %, UPI ID, and default adult/child atlas modes (Doctor only).
  */
 export async function updateClinicBillingSettings(caller: CallerContext, args: Record<string, unknown>) {
   requireRole(caller, ['Doctor']);
@@ -448,12 +452,23 @@ export async function updateClinicBillingSettings(caller: CallerContext, args: R
       ? args.gstPercent
       : (res.Item.gstPercent ?? 0);
 
+  const adultDefaultAtlasMode =
+    typeof args.adultDefaultAtlasMode === 'string' && VALID_ATLAS_MODES.includes(args.adultDefaultAtlasMode)
+      ? args.adultDefaultAtlasMode
+      : ((res.Item.adultDefaultAtlasMode as string | undefined) ?? 'front');
+  const childDefaultAtlasMode =
+    typeof args.childDefaultAtlasMode === 'string' && VALID_ATLAS_MODES.includes(args.childDefaultAtlasMode)
+      ? args.childDefaultAtlasMode
+      : ((res.Item.childDefaultAtlasMode as string | undefined) ?? 'child_body');
+
   const now = new Date().toISOString();
   const updated = {
     ...res.Item,
     gstin: typeof args.gstin === 'string' ? args.gstin.trim() : (res.Item.gstin ?? ''),
     gstPercent,
     upiId: typeof args.upiId === 'string' ? args.upiId.trim() : (res.Item.upiId ?? ''),
+    adultDefaultAtlasMode,
+    childDefaultAtlasMode,
     updatedAt: now,
   };
 
