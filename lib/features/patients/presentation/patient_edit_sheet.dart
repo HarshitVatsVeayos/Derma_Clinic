@@ -37,6 +37,10 @@ class _PatientEditSheetState extends ConsumerState<PatientEditSheet> {
   late final _ageCtrl = TextEditingController(
     text: '${widget.patient.age ?? 0}',
   );
+  late final _ageMonthsCtrl = TextEditingController(
+    text: '${widget.patient.ageMonths}',
+  );
+  late final _addressCtrl = TextEditingController(text: widget.patient.address);
   late final _alCtrl = TextEditingController(
     text: widget.patient.allergies ?? 'None',
   );
@@ -76,6 +80,8 @@ class _PatientEditSheetState extends ConsumerState<PatientEditSheet> {
       _nameCtrl,
       _phoneCtrl,
       _ageCtrl,
+      _ageMonthsCtrl,
+      _addressCtrl,
       _alCtrl,
       _hxCtrl,
       _cmCtrl,
@@ -94,10 +100,14 @@ class _PatientEditSheetState extends ConsumerState<PatientEditSheet> {
 
   Future<void> _saveDetails() async {
     final age = int.tryParse(_ageCtrl.text.trim());
+    final ageMonths = _ageMonthsCtrl.text.trim().isEmpty
+        ? 0
+        : int.tryParse(_ageMonthsCtrl.text.trim()) ?? -1;
     final err = PatientValidator.validate(
       name: _nameCtrl.text,
       phone: _phoneCtrl.text,
       age: age,
+      ageMonths: ageMonths,
     );
     if (err != null) {
       setState(() => _message = err);
@@ -114,6 +124,8 @@ class _PatientEditSheetState extends ConsumerState<PatientEditSheet> {
             patientId: widget.patient.id,
             name: _nameCtrl.text.trim(),
             age: age!,
+            ageMonths: ageMonths,
+            address: _addressCtrl.text.trim(),
             phone: _phoneCtrl.text.trim(),
             allergies: _alCtrl.text.trim(),
             medicalHistory: _hxCtrl.text.trim(),
@@ -256,7 +268,26 @@ class _PatientEditSheetState extends ConsumerState<PatientEditSheet> {
                   child: TextField(
                     controller: _ageCtrl,
                     keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Age'),
+                    decoration: const InputDecoration(labelText: 'Age (yrs)'),
+                  ),
+                ),
+                SizedBox(
+                  width: 110,
+                  child: TextField(
+                    controller: _ageMonthsCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Months (0-11)',
+                    ),
+                  ),
+                ),
+                SizedBox(
+                  width: 220,
+                  child: TextField(
+                    controller: _addressCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Address (optional)',
+                    ),
                   ),
                 ),
                 SizedBox(

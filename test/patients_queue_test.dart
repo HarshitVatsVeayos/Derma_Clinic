@@ -167,26 +167,47 @@ void main() {
       },
     );
 
-    test(
-      'patientCode formats sequentially as P-0001 and defaults ownershipMode',
-      () {
-        String formatPatientCode(int seq) =>
-            'P-${seq.toString().padLeft(4, '0')}';
-        expect(formatPatientCode(1), 'P-0001');
-        expect(formatPatientCode(42), 'P-0042');
-        expect(formatPatientCode(1234), 'P-1234');
+    test('validates child ageMonths 0..11 and formats ageAtLastVisitLabel', () {
+      expect(
+        PatientValidator.validate(
+          name: 'Child',
+          phone: '',
+          age: 4,
+          ageMonths: 6,
+        ),
+        isNull,
+      );
+      expect(
+        PatientValidator.validate(
+          name: 'Child',
+          phone: '',
+          age: 4,
+          ageMonths: 12,
+        ),
+        isNotNull,
+      );
+      expect(
+        PatientValidator.validate(
+          name: 'Child',
+          phone: '',
+          age: 4,
+          ageMonths: -1,
+        ),
+        isNotNull,
+      );
+      expect(formatPatientAge(4, 6), '4 yrs 6 mos');
+      expect(formatPatientAge(30, 0), '30 yrs');
 
-        final p = Patient.fromJson(const {
-          'id': 'p1',
-          'clinicId': 'c1',
-          'patientCode': 'P-0007',
-          'name': 'Test Patient',
-          'age': 30,
-          'sex': 'F',
-          'fitzpatrickSkinType': 'III',
-        });
-        expect(p.patientCode, 'P-0007');
-      },
-    );
+      final p = Patient.fromJson(const {
+        'id': 'p2',
+        'clinicId': 'c1',
+        'patientCode': 'P-0008',
+        'name': 'Child Test',
+        'age': 4,
+        'ageMonths': 6,
+        'lastVisitDate': '2026-12-28',
+      });
+      expect(p.ageAtLastVisitLabel, '4 yrs 6 mos (last visit 2026-12-28)');
+    });
   });
 }

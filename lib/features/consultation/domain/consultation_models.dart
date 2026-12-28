@@ -80,7 +80,7 @@ class PinCoordinates {
   }
 }
 
-/// Represents a dermatology consultation visit.
+/// Represents a dermatology consultation visit (supports v1 and v2+ amendments).
 class Visit {
   const Visit({
     required this.id,
@@ -94,6 +94,20 @@ class Visit {
     required this.clinicalNotes,
     required this.followUpDate,
     required this.bsaPercent,
+    this.version = 1,
+    this.rootVisitId,
+    this.parentVisitId,
+    this.openAmendmentVisitId,
+    this.versionCount = 1,
+    this.noMedicines = false,
+    this.noFollowUp = false,
+    this.followUpReason = '',
+    this.doctorDisplayNameSnapshot = '',
+    this.clinicNameSnapshot = '',
+    this.qualificationsSnapshot = '',
+    this.registrationNumberSnapshot = '',
+    this.clinicAddressSnapshot = '',
+    this.clinicContactPhoneSnapshot = '',
   });
 
   final String id;
@@ -107,6 +121,20 @@ class Visit {
   final String clinicalNotes;
   final String followUpDate;
   final double bsaPercent;
+  final int version;
+  final String? rootVisitId;
+  final String? parentVisitId;
+  final String? openAmendmentVisitId;
+  final int versionCount;
+  final bool noMedicines;
+  final bool noFollowUp;
+  final String followUpReason;
+  final String doctorDisplayNameSnapshot;
+  final String clinicNameSnapshot;
+  final String qualificationsSnapshot;
+  final String registrationNumberSnapshot;
+  final String clinicAddressSnapshot;
+  final String clinicContactPhoneSnapshot;
 
   bool get isFinalised => status == 'Finalised';
 
@@ -123,6 +151,23 @@ class Visit {
       clinicalNotes: (json['clinicalNotes'] ?? '').toString(),
       followUpDate: (json['followUpDate'] ?? '').toString(),
       bsaPercent: (json['bsaPercent'] as num?)?.toDouble() ?? 0.0,
+      version: (json['version'] as num?)?.toInt() ?? 1,
+      rootVisitId: json['rootVisitId']?.toString(),
+      parentVisitId: json['parentVisitId']?.toString(),
+      openAmendmentVisitId: json['openAmendmentVisitId']?.toString(),
+      versionCount: (json['versionCount'] as num?)?.toInt() ?? 1,
+      noMedicines: json['noMedicines'] == true,
+      noFollowUp: json['noFollowUp'] == true,
+      followUpReason: (json['followUpReason'] ?? '').toString(),
+      doctorDisplayNameSnapshot: (json['doctorDisplayNameSnapshot'] ?? '')
+          .toString(),
+      clinicNameSnapshot: (json['clinicNameSnapshot'] ?? '').toString(),
+      qualificationsSnapshot: (json['qualificationsSnapshot'] ?? '').toString(),
+      registrationNumberSnapshot: (json['registrationNumberSnapshot'] ?? '')
+          .toString(),
+      clinicAddressSnapshot: (json['clinicAddressSnapshot'] ?? '').toString(),
+      clinicContactPhoneSnapshot: (json['clinicContactPhoneSnapshot'] ?? '')
+          .toString(),
     );
   }
 }
@@ -172,28 +217,85 @@ class LesionPin {
   }
 }
 
-/// A single medicine entry in a prescription.
+/// A single medicine entry in a prescription (supports structured & legacy fields).
 class RxMedicine {
-  const RxMedicine({required this.medicine, required this.doseAndDuration});
+  const RxMedicine({
+    required this.medicine,
+    this.doseAndDuration = '',
+    this.doseAmount = '1',
+    this.doseUnit = 'Application',
+    this.timesPerDay = '2',
+    this.timing = 'After food / Night',
+    this.durationDays = '14',
+    this.additionalDirections = '',
+  });
+
   final String medicine;
   final String doseAndDuration;
+  final String doseAmount;
+  final String doseUnit;
+  final String timesPerDay;
+  final String timing;
+  final String durationDays;
+  final String additionalDirections;
 
-  RxMedicine copyWith({String? medicine, String? doseAndDuration}) {
+  /// Plain-language instruction preview computed from structured fields.
+  String get plainLanguagePreview {
+    if (doseAndDuration.trim().isNotEmpty) return doseAndDuration.trim();
+    final parts = <String>[
+      if (doseAmount.trim().isNotEmpty || doseUnit.trim().isNotEmpty)
+        '${doseAmount.trim()} ${doseUnit.trim()}'.trim(),
+      if (timesPerDay.trim().isNotEmpty) '${timesPerDay.trim()}x/day',
+      if (timing.trim().isNotEmpty) timing.trim(),
+      if (durationDays.trim().isNotEmpty) '${durationDays.trim()} days',
+      if (additionalDirections.trim().isNotEmpty) additionalDirections.trim(),
+    ];
+    return parts.join(' • ');
+  }
+
+  RxMedicine copyWith({
+    String? medicine,
+    String? doseAndDuration,
+    String? doseAmount,
+    String? doseUnit,
+    String? timesPerDay,
+    String? timing,
+    String? durationDays,
+    String? additionalDirections,
+  }) {
     return RxMedicine(
       medicine: medicine ?? this.medicine,
       doseAndDuration: doseAndDuration ?? this.doseAndDuration,
+      doseAmount: doseAmount ?? this.doseAmount,
+      doseUnit: doseUnit ?? this.doseUnit,
+      timesPerDay: timesPerDay ?? this.timesPerDay,
+      timing: timing ?? this.timing,
+      durationDays: durationDays ?? this.durationDays,
+      additionalDirections: additionalDirections ?? this.additionalDirections,
     );
   }
 
   Map<String, dynamic> toJson() => {
     'medicine': medicine,
-    'doseAndDuration': doseAndDuration,
+    'doseAndDuration': plainLanguagePreview,
+    'doseAmount': doseAmount,
+    'doseUnit': doseUnit,
+    'timesPerDay': timesPerDay,
+    'timing': timing,
+    'durationDays': durationDays,
+    'additionalDirections': additionalDirections,
   };
 
   factory RxMedicine.fromJson(Map<String, dynamic> json) {
     return RxMedicine(
       medicine: (json['medicine'] ?? json['m'] ?? '').toString(),
       doseAndDuration: (json['doseAndDuration'] ?? json['h'] ?? '').toString(),
+      doseAmount: (json['doseAmount'] ?? '1').toString(),
+      doseUnit: (json['doseUnit'] ?? 'Application').toString(),
+      timesPerDay: (json['timesPerDay'] ?? '2').toString(),
+      timing: (json['timing'] ?? 'Night').toString(),
+      durationDays: (json['durationDays'] ?? '14').toString(),
+      additionalDirections: (json['additionalDirections'] ?? '').toString(),
     );
   }
 }

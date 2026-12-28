@@ -260,6 +260,157 @@ async function runTests() {
   assert.equal(refBody2.idempotentReplay, true);
   console.log('PASS [verified]: Doctor-only refundPayment & idempotencyKey verified');
 
+  // Test 9: Child age validation (0..11 months) & idempotent queue check-in (one conditional write).
+  await expectRejected('registerPatient with ageMonths = 12', () =>
+    rawGraphQL(
+      gqlUrl,
+      docAToken,
+      `mutation { registerPatient(name: "Bad Child", age: 4, ageMonths: 12, sex: "M", fitzpatrickSkinType: "III") }`
+    )
+  );
+  const childRes = await rawGraphQL(
+    gqlUrl,
+    docAToken,
+    `mutation { registerPatient(name: "Child Test", age: 4, ageMonths: 6, address: "12 MG Road", sex: "M", fitzpatrickSkinType: "III") }`
+  );
+  const childPatient = (JSON.parse(childRes.body.data!.registerPatient as string) as { patient: { id: string; ageMonths: number } }).patient;
+  assert.equal(childPatient.ageMonths, 6);
+
+  const checkIn1 = await rawGraphQL(
+    gqlUrl,
+    recAToken,
+    `mutation ($pid: String!) { addToQueue(patientId: $pid, visitTime: "10:30") }`,
+    { pid: childPatient.id }
+  );
+  const checkIn2 = await rawGraphQL(
+    gqlUrl,
+    recAToken,
+    `mutation ($pid: String!) { addToQueue(patientId: $pid, visitTime: "10:35") }`,
+    { pid: childPatient.id }
+  );
+  const q1 = JSON.parse(checkIn1.body.data!.addToQueue as string) as { id: string; tokenNumber: number };
+  const q2 = JSON.parse(checkIn2.body.data!.addToQueue as string) as { id: string; tokenNumber: number };
+  assert.equal(q2.id, q1.id, 'Idempotent check-in must return the same QueueEntry id');
+  assert.equal(q2.tokenNumber, q1.tokenNumber, 'Idempotent check-in must not advance tokenNumber');
+  console.log('PASS [verified]: Child ageMonths (0..11) and idempotent conditional check-in verified');
+
+  // Test 10: finaliseVisit requires diagnosis + explicit medicine/follow-up choices.
+  const vStartRes = await rawGraphQL(
+    gqlUrl,
+    docAToken,
+    `mutation ($pid: String!) { startVisit(patientId: $pid, chiefComplaint: "Rash") }`,
+    { pid: childPatient.id }
+  );
+  const v1 = JSON.parse(vStartRes.body.data!.startVisit as string) as { id: string };
+  await expectRejected('finaliseVisit without diagnosis', () =>
+    rawGraphQL(
+      gqlUrl,
+      docAToken,
+      `mutation ($vid: String!) { finaliseVisit(visitId: $vid, noMedicines: true, noFollowUp: true) }`,
+      { vid: v1.id }
+    )
+  );
+  await expectRejected('finaliseVisit with diagnosis but no medicines or noMedicines flag', () =>
+    rawGraphQL(
+      gqlUrl,
+      docAToken,
+      `mutation ($vid: String!) { finaliseVisit(visitId: $vid, diagnosis: "Eczema", noFollowUp: true) }`,
+      { vid: v1.id }
+    )
+  );
+
+  // Add a lesion pin on v1, then finalise v1.
+  const pinRes = await rawGraphQL(
+    gqlUrl,
+    docAToken,
+    `mutation ($vid: String!) { upsertLesionPin(visitId: $vid, lesionCode: "L-TEST1", zoneCode: "LA", side: "front", x: 0.3, y: 0.4, lesionType: "Plaque", severity: "Moderate", symptom: "Itchy") }`,
+    { vid: v1.id }
+  );
+  const v1Pin = JSON.parse(pinRes.body.data!.upsertLesionPin as string) as { id: string; lesionCode: string };
+
+  const finV1Res = await rawGraphQL(
+    gqlUrl,
+    docAToken,
+    `mutation ($vid: String!) { finaliseVisit(visitId: $vid, diagnosis: "Eczema", noMedicines: true, noFollowUp: true) }`,
+    { vid: v1.id }
+  );
+  const finV1 = JSON.parse(finV1Res.body.data!.finaliseVisit as string) as { status: string; clinicNameSnapshot: string };
+  assert.equal(finV1.status, 'Finalised');
+  assert.ok(finV1.clinicNameSnapshot.length > 0, 'Finalised visit must freeze clinicNameSnapshot');
+  console.log('PASS [verified]: finaliseVisit server validation & frozen snapshots verified');
+
+  // Test 11: Immutable v1, single open v2 amendment, copied lesion pins, no duplicate timeline/bills, Reception prints latest Finalised only.
+  const amendRes = await rawGraphQL(
+    gqlUrl,
+    docAToken,
+    `mutation ($vid: String!) { amendVisit(visitId: $vid) }`,
+    { vid: v1.id }
+  );
+  const v2 = JSON.parse(amendRes.body.data!.amendVisit as string) as { id: string; version: number; status: string };
+  assert.equal(v2.version, 2);
+  assert.equal(v2.status, 'Draft');
+
+  await expectRejected('Second amendVisit while v2 Draft is open', () =>
+    rawGraphQL(
+      gqlUrl,
+      docAToken,
+      `mutation ($vid: String!) { amendVisit(visitId: $vid) }`,
+      { vid: v1.id }
+    )
+  );
+
+  // v2 has copied pin with same lesionCode but different id; v1 pin untouched.
+  const v2PinsRes = await rawGraphQL(
+    gqlUrl,
+    docAToken,
+    `query ($vid: String!) { fetchLesionPins(visitId: $vid) }`,
+    { vid: v2.id }
+  );
+  const v2Pins = JSON.parse(v2PinsRes.body.data!.fetchLesionPins as string) as Array<{ id: string; lesionCode: string }>;
+  assert.equal(v2Pins.length, 1);
+  assert.equal(v2Pins[0].lesionCode, 'L-TEST1');
+  assert.notEqual(v2Pins[0].id, v1Pin.id, 'Amended pin must be a new record, never editing v1 pin');
+
+  // Reception querying printable Rx even with v2.id gets v1 (latest Finalised, never v2 Draft).
+  const recPrint1 = await rawGraphQL(
+    gqlUrl,
+    recAToken,
+    `query ($vid: String!) { getPrintablePrescription(visitId: $vid) }`,
+    { vid: v2.id }
+  );
+  const rx1 = JSON.parse(recPrint1.body.data!.getPrintablePrescription as string) as { visitId: string; version: number; diagnosis: string };
+  assert.equal(rx1.version, 1);
+  assert.equal(rx1.diagnosis, 'Eczema');
+
+  // Timeline deduplicates v1 + v2 into 1 visit entry.
+  const tlRes = await rawGraphQL(
+    gqlUrl,
+    docAToken,
+    `query ($pid: String!) { fetchPatientTimeline(patientId: $pid) }`,
+    { pid: childPatient.id }
+  );
+  const tl = JSON.parse(tlRes.body.data!.fetchPatientTimeline as string) as { visits: Array<{ versionCount: number }> };
+  assert.equal(tl.visits.length, 1, 'v1 + v2 amendment must count as 1 visit in timeline');
+  assert.equal(tl.visits[0].versionCount, 2);
+
+  // Finalise v2 with updated diagnosis; Reception now prints v2.
+  await rawGraphQL(
+    gqlUrl,
+    docAToken,
+    `mutation ($vid: String!) { finaliseVisit(visitId: $vid, diagnosis: "Atopic Eczema", noMedicines: true, noFollowUp: true) }`,
+    { vid: v2.id }
+  );
+  const recPrint2 = await rawGraphQL(
+    gqlUrl,
+    recAToken,
+    `query ($vid: String!) { getPrintablePrescription(visitId: $vid) }`,
+    { vid: v1.id }
+  );
+  const rx2 = JSON.parse(recPrint2.body.data!.getPrintablePrescription as string) as { version: number; diagnosis: string };
+  assert.equal(rx2.version, 2);
+  assert.equal(rx2.diagnosis, 'Atopic Eczema');
+  console.log('PASS [verified]: v2+ amendment, pin copy, single open draft, timeline dedup, and latest-Finalised print verified');
+
   console.log('All negative security tests passed.');
 }
 

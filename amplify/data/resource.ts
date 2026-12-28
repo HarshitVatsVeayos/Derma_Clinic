@@ -29,6 +29,8 @@ const schema = a
         upiId: a.string(),
         defaultFeePaise: a.integer().required(),
         patientSeqCounter: a.integer(),
+        dailyQueueDate: a.string(),
+        dailyQueueSeq: a.integer(),
         queueOwnershipMode: a.string(),
         language: a.string(),
         plan: a.string(),
@@ -58,6 +60,9 @@ const schema = a
         name: a.string().required(),
         phone: a.string(),
         age: a.integer().required(),
+        ageMonths: a.integer(),
+        address: a.string(),
+        lastVisitDate: a.string(),
         sex: a.string().required(),
         fitzpatrickSkinType: a.string().required(),
         allergies: a.string(),
@@ -105,14 +110,27 @@ const schema = a
         queueEntryId: a.string(),
         visitDate: a.string().required(),
         status: a.string().required(),
+        version: a.integer(),
+        rootVisitId: a.string(),
+        parentVisitId: a.string(),
+        openAmendmentVisitId: a.string(),
         finalisedAt: a.string(),
         chiefComplaint: a.string(),
         complaintDuration: a.string(),
         diagnosis: a.string(),
         clinicalNotes: a.string(),
         followUpDate: a.string(),
+        followUpReason: a.string(),
+        noMedicines: a.boolean(),
+        noFollowUp: a.boolean(),
         bsaPercent: a.float(),
         addenda: a.json(),
+        doctorDisplayNameSnapshot: a.string(),
+        clinicNameSnapshot: a.string(),
+        qualificationsSnapshot: a.string(),
+        registrationNumberSnapshot: a.string(),
+        clinicAddressSnapshot: a.string(),
+        clinicContactPhoneSnapshot: a.string(),
         isArchived: a.boolean().required(),
       })
       .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
@@ -278,6 +296,8 @@ const schema = a
       .arguments({
         name: a.string().required(),
         age: a.integer().required(),
+        ageMonths: a.integer(),
+        address: a.string(),
         sex: a.string().required(),
         fitzpatrickSkinType: a.string().required(),
         allergies: a.string(),
@@ -296,6 +316,8 @@ const schema = a
         patientId: a.string().required(),
         name: a.string(),
         age: a.integer(),
+        ageMonths: a.integer(),
+        address: a.string(),
         phone: a.string(),
         allergies: a.string(),
         medicalHistory: a.string(),
@@ -418,6 +440,9 @@ const schema = a
         diagnosis: a.string(),
         clinicalNotes: a.string(),
         followUpDate: a.string(),
+        followUpReason: a.string(),
+        noMedicines: a.boolean(),
+        noFollowUp: a.boolean(),
       })
       .returns(a.json())
       .authorization((allow) => [allow.authenticated()])
@@ -432,6 +457,9 @@ const schema = a
         diagnosis: a.string(),
         clinicalNotes: a.string(),
         followUpDate: a.string(),
+        followUpReason: a.string(),
+        noMedicines: a.boolean(),
+        noFollowUp: a.boolean(),
         bsaPercent: a.float(),
       })
       .returns(a.json())
@@ -443,6 +471,19 @@ const schema = a
       .arguments({
         visitId: a.string().required(),
         diagnosis: a.string(),
+        followUpDate: a.string(),
+        followUpReason: a.string(),
+        noMedicines: a.boolean(),
+        noFollowUp: a.boolean(),
+      })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(apiHandler)),
+
+    amendVisit: a
+      .mutation()
+      .arguments({
+        visitId: a.string().required(),
       })
       .returns(a.json())
       .authorization((allow) => [allow.authenticated()])

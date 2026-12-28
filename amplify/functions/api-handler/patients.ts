@@ -17,9 +17,9 @@ import {
   CallerContext,
   ddb,
   requireRole,
-  todayIst,
   writeAuditLog,
 } from '../shared/auth-context';
+import { addToQueue } from './queue';
 
 function decodeNextToken(token: unknown): Record<string, unknown> | undefined {
   if (typeof token !== 'string' || !token.trim()) return undefined;
@@ -35,12 +35,15 @@ function encodeNextToken(key: Record<string, unknown> | undefined): string | nul
   return Buffer.from(JSON.stringify(key), 'utf8').toString('base64');
 }
 
-function validatePhoneAndAge(phone: string, age: number): void {
+function validatePhoneAndAge(phone: string, age: number, ageMonths: number): void {
   if (phone && !/^\d{10}$/.test(phone)) {
     throw new Error('ValidationError: Mobile number must be 10 digits.');
   }
   if (!Number.isInteger(age) || age < 0 || age > 120) {
     throw new Error('ValidationError: Age must be between 0 and 120.');
+  }
+  if (!Number.isInteger(ageMonths) || ageMonths < 0 || ageMonths > 11) {
+    throw new Error('ValidationError: Child age months must be between 0 and 11.');
   }
 }
 
@@ -62,8 +65,13 @@ export async function registerPatient(caller: CallerContext, args: Record<string
   }
 
   const age = typeof args.age === 'number' ? args.age : Number(args.age);
+  const ageMonths =
+    args.ageMonths !== undefined && args.ageMonths !== null
+      ? Number(args.ageMonths)
+      : 0;
   const phone = typeof args.phone === 'string' ? args.phone.trim() : '';
-  validatePhoneAndAge(phone, age);
+  const address = typeof args.address === 'string' ? args.address.trim() : '';
+  validatePhoneAndAge(phone, age, ageMonths);
 
   const patientId = randomUUID();
   const now = new Date().toISOString();
@@ -88,6 +96,8 @@ export async function registerPatient(caller: CallerContext, args: Record<string
     name,
     phone,
     age,
+    ageMonths,
+    address,
     sex,
     fitzpatrickSkinType: skin,
     allergies:
@@ -139,7 +149,11 @@ export async function updatePatient(caller: CallerContext, args: Record<string, 
         ? args.age
         : Number(args.age)
       : (existing.Item.age as number);
-  validatePhoneAndAge(nextPhone, nextAge);
+  const nextAgeMonths =
+    args.ageMonths !== undefined && args.ageMonths !== null
+      ? Number(args.ageMonths)
+      : ((existing.Item.ageMonths as number | undefined) ?? 0);
+  validatePhoneAndAge(nextPhone, nextAge, nextAgeMonths);
 
   const strOrKeep = (val: unknown, prev: unknown) =>
     typeof val === 'string' ? val.trim() : ((prev as string) ?? '');
@@ -150,6 +164,8 @@ export async function updatePatient(caller: CallerContext, args: Record<string, 
     name: typeof args.name === 'string' && args.name.trim() ? args.name.trim() : existing.Item.name,
     phone: nextPhone,
     age: nextAge,
+    ageMonths: nextAgeMonths,
+    address: strOrKeep(args.address, existing.Item.address),
     allergies:
       typeof args.allergies === 'string' && args.allergies.trim()
         ? args.allergies.trim()
@@ -233,170 +249,6 @@ export async function listBillingPatients(caller: CallerContext, args: Record<st
     })
   );
   return { items: res.Items ?? [], nextToken: encodeNextToken(res.LastEvaluatedKey) };
-}
-
-/**
- * Adds a patient to today's IST queue, preventing duplicate active entries.
- */
-export async function addToQueue(caller: CallerContext, args: Record<string, unknown>) {
-  requireRole(caller, ['Doctor', 'Reception', 'Assistant']);
-  const patientId = assertNonEmptyString(args.patientId, 'patientId');
-  const visitTime = assertNonEmptyString(args.visitTime, 'visitTime');
-
-  const pRes = await ddb.send(
-    new GetCommand({ TableName: process.env.PATIENT_TABLE!, Key: { id: patientId } })
-  );
-  if (!pRes.Item) {
-    throw new Error('NotFound: Patient not found.');
-  }
-  assertSameClinic(caller, pRes.Item.clinicId as string);
-
-  const now = new Date().toISOString();
-  const visitDate = todayIst();
-
-  // Fetch today's IST queue entries for this clinic to check duplicates and assign tokenNumber.
-  const existingQ = await ddb.send(
-    new QueryCommand({
-      TableName: process.env.QUEUE_TABLE!,
-      IndexName: 'byClinic',
-      KeyConditionExpression: 'clinicId = :cid',
-      FilterExpression: 'visitDate = :vd',
-      ExpressionAttributeValues: { ':cid': caller.clinicId, ':vd': visitDate },
-    })
-  );
-
-  const todaysItems = existingQ.Items ?? [];
-  const duplicate = todaysItems.some(
-    (q) => q.patientId === patientId && q.status !== 'Done'
-  );
-  if (duplicate) {
-    throw new Error('Conflict: Patient is already in today\'s queue.');
-  }
-
-  const entryId = randomUUID();
-  const entry = {
-    id: entryId,
-    clinicId: caller.clinicId,
-    patientId,
-    tokenNumber: todaysItems.length + 1,
-    visitDate,
-    visitTime,
-    status: 'Waiting',
-    ownershipMode: args.ownershipMode === 'DoctorLed' ? 'DoctorLed' : 'ReceptionLed',
-    createdAt: now,
-    updatedAt: now,
-  };
-
-  await ddb.send(new PutCommand({ TableName: process.env.QUEUE_TABLE!, Item: entry }));
-  await writeAuditLog(process.env.AUDIT_LOG_TABLE!, caller, 'ADD_QUEUE', 'QueueEntry', entryId);
-  return entry;
-}
-
-/**
- * Lists today's IST queue entries for the caller's clinic (resets automatically at midnight IST).
- */
-export async function listQueue(caller: CallerContext, args: Record<string, unknown> = {}) {
-  requireRole(caller, ['Doctor', 'Reception', 'Assistant', 'Billing']);
-  const limit = typeof args.limit === 'number' && args.limit > 0 ? Math.min(args.limit, 50) : 25;
-  const exclusiveStartKey = decodeNextToken(args.nextToken);
-  const visitDate = todayIst();
-
-  const res = await ddb.send(
-    new QueryCommand({
-      TableName: process.env.QUEUE_TABLE!,
-      IndexName: 'byClinic',
-      KeyConditionExpression: 'clinicId = :cid',
-      FilterExpression: 'visitDate = :vd',
-      ExpressionAttributeValues: { ':cid': caller.clinicId, ':vd': visitDate },
-      Limit: limit,
-      ExclusiveStartKey: exclusiveStartKey,
-    })
-  );
-  return { items: res.Items ?? [], nextToken: encodeNextToken(res.LastEvaluatedKey) };
-}
-
-/**
- * Updates QueueEntry status (Waiting -> InConsultation -> Done, or Reopen).
- * When moving one entry to InConsultation, any other active InConsultation entry
- * for today (IST) returns to Waiting. Reopening never unlocks a Finalised Visit.
- */
-export async function updateQueueStatus(caller: CallerContext, args: Record<string, unknown>) {
-  requireRole(caller, ['Doctor', 'Reception', 'Assistant']);
-  const queueEntryId = assertNonEmptyString(args.queueEntryId, 'queueEntryId');
-  const status = assertNonEmptyString(args.status, 'status');
-
-  if (!['Waiting', 'InConsultation', 'Done'].includes(status)) {
-    throw new Error('ValidationError: status must be Waiting, InConsultation, or Done.');
-  }
-
-  const existing = await ddb.send(
-    new GetCommand({ TableName: process.env.QUEUE_TABLE!, Key: { id: queueEntryId } })
-  );
-  if (!existing.Item) {
-    throw new Error('NotFound: QueueEntry not found.');
-  }
-  assertSameClinic(caller, existing.Item.clinicId as string);
-
-  // Enforce Clinic.queueOwnershipMode: when DoctorLed, Reception cannot advance/reopen status.
-  const clinicRes = await ddb.send(
-    new GetCommand({ TableName: process.env.CLINIC_TABLE!, Key: { id: caller.clinicId } })
-  );
-  const ownershipMode = (clinicRes.Item?.queueOwnershipMode as string | undefined) ?? 'ReceptionLed';
-  if (ownershipMode === 'DoctorLed' && caller.role === 'Reception') {
-    throw new Error('Forbidden: Clinic is in Doctor-led mode; Reception cannot change queue status.');
-  }
-
-  const now = new Date().toISOString();
-
-  // Keep at most one patient InConsultation at a time per clinic (matching reference.html).
-  if (status === 'InConsultation') {
-    const active = await ddb.send(
-      new QueryCommand({
-        TableName: process.env.QUEUE_TABLE!,
-        IndexName: 'byClinic',
-        KeyConditionExpression: 'clinicId = :cid',
-        FilterExpression: 'visitDate = :vd AND #s = :inc',
-        ExpressionAttributeNames: { '#s': 'status' },
-        ExpressionAttributeValues: {
-          ':cid': caller.clinicId,
-          ':vd': todayIst(),
-          ':inc': 'InConsultation',
-        },
-      })
-    );
-    for (const other of active.Items ?? []) {
-      if (other.id !== queueEntryId) {
-        await ddb.send(
-          new UpdateCommand({
-            TableName: process.env.QUEUE_TABLE!,
-            Key: { id: other.id },
-            UpdateExpression: 'SET #s = :w, updatedAt = :u',
-            ExpressionAttributeNames: { '#s': 'status' },
-            ExpressionAttributeValues: { ':w': 'Waiting', ':u': now },
-          })
-        );
-      }
-    }
-  }
-
-  await ddb.send(
-    new UpdateCommand({
-      TableName: process.env.QUEUE_TABLE!,
-      Key: { id: queueEntryId },
-      UpdateExpression: 'SET #s = :s, updatedAt = :u',
-      ExpressionAttributeNames: { '#s': 'status' },
-      ExpressionAttributeValues: { ':s': status, ':u': now },
-    })
-  );
-
-  await writeAuditLog(
-    process.env.AUDIT_LOG_TABLE!,
-    caller,
-    'UPDATE_QUEUE_STATUS',
-    'QueueEntry',
-    queueEntryId
-  );
-  return { ...existing.Item, status, updatedAt: now };
 }
 
 /**

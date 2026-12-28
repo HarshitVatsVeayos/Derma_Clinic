@@ -17,7 +17,7 @@ import {
   todayIst,
   writeAuditLog,
 } from '../shared/auth-context';
-import { addToQueue } from './patients';
+import { addToQueue } from './queue';
 
 /**
  * Books a future or today appointment (IST date) for a patient in the caller's clinic.

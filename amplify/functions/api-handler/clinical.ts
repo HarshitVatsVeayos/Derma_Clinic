@@ -69,11 +69,16 @@ export async function createVisit(caller: CallerContext, args: Record<string, un
     queueEntryId: typeof args.queueEntryId === 'string' ? args.queueEntryId : undefined,
     visitDate: now.slice(0, 10),
     status: 'Draft',
+    version: 1,
+    rootVisitId: visitId,
     chiefComplaint: typeof args.chiefComplaint === 'string' ? args.chiefComplaint.trim() : '',
     complaintDuration: typeof args.complaintDuration === 'string' ? args.complaintDuration.trim() : '',
     diagnosis: typeof args.diagnosis === 'string' ? args.diagnosis.trim() : '',
     clinicalNotes: typeof args.clinicalNotes === 'string' ? args.clinicalNotes.trim() : '',
     followUpDate: typeof args.followUpDate === 'string' ? args.followUpDate : '',
+    followUpReason: typeof args.followUpReason === 'string' ? args.followUpReason.trim() : '',
+    noMedicines: Boolean(args.noMedicines),
+    noFollowUp: Boolean(args.noFollowUp),
     bsaPercent: 0,
     addenda: [],
     isArchived: false,
@@ -108,43 +113,20 @@ export async function updateVisit(caller: CallerContext, args: Record<string, un
       typeof args.clinicalNotes === 'string' ? args.clinicalNotes.trim() : existing.clinicalNotes,
     followUpDate:
       typeof args.followUpDate === 'string' ? args.followUpDate : existing.followUpDate,
+    followUpReason:
+      typeof args.followUpReason === 'string'
+        ? args.followUpReason.trim()
+        : existing.followUpReason,
+    noMedicines:
+      typeof args.noMedicines === 'boolean' ? args.noMedicines : Boolean(existing.noMedicines),
+    noFollowUp:
+      typeof args.noFollowUp === 'boolean' ? args.noFollowUp : Boolean(existing.noFollowUp),
     bsaPercent: typeof args.bsaPercent === 'number' ? args.bsaPercent : existing.bsaPercent,
     updatedAt: now,
   };
 
   await ddb.send(new PutCommand({ TableName: process.env.VISIT_TABLE!, Item: updated }));
   await writeAuditLog(process.env.AUDIT_LOG_TABLE!, caller, 'UPDATE_VISIT', 'Visit', visitId);
-  return updated;
-}
-
-/**
- * Finalises a Draft Visit (Doctor only), locking Visit, Prescription, and LesionPins.
- * Requires a non-empty diagnosis.
- */
-export async function finaliseVisit(caller: CallerContext, args: Record<string, unknown>) {
-  requireRole(caller, ['Doctor']);
-  const visitId = assertNonEmptyString(args.visitId, 'visitId');
-  const existing = await assertDraftVisit(caller, visitId);
-
-  const diagnosis =
-    typeof args.diagnosis === 'string' && args.diagnosis.trim()
-      ? args.diagnosis.trim()
-      : (existing.diagnosis as string);
-  if (!diagnosis) {
-    throw new Error('ValidationError: Diagnosis is required to finalise a visit.');
-  }
-
-  const now = new Date().toISOString();
-  const updated = {
-    ...existing,
-    diagnosis,
-    status: 'Finalised',
-    finalisedAt: now,
-    updatedAt: now,
-  };
-
-  await ddb.send(new PutCommand({ TableName: process.env.VISIT_TABLE!, Item: updated }));
-  await writeAuditLog(process.env.AUDIT_LOG_TABLE!, caller, 'FINALISE_VISIT', 'Visit', visitId);
   return updated;
 }
 
@@ -311,41 +293,6 @@ export async function listPatientLesions(caller: CallerContext, args: Record<str
 }
 
 /**
- * Lists a patient's clinical visit timeline and lesion pins across visits
- * (Doctor & Assistant only; Reception & Billing are denied).
- */
-export async function fetchPatientTimeline(caller: CallerContext, args: Record<string, unknown>) {
-  requireRole(caller, ['Doctor', 'Assistant']);
-  const patientId = assertNonEmptyString(args.patientId, 'patientId');
-
-  const [visitsRes, pinsRes] = await Promise.all([
-    ddb.send(
-      new QueryCommand({
-        TableName: process.env.VISIT_TABLE!,
-        IndexName: 'byClinic',
-        KeyConditionExpression: 'clinicId = :cid',
-        FilterExpression: 'patientId = :pid',
-        ExpressionAttributeValues: { ':cid': caller.clinicId, ':pid': patientId },
-      })
-    ),
-    ddb.send(
-      new QueryCommand({
-        TableName: process.env.LESION_PIN_TABLE!,
-        IndexName: 'byClinic',
-        KeyConditionExpression: 'clinicId = :cid',
-        FilterExpression: 'patientId = :pid',
-        ExpressionAttributeValues: { ':cid': caller.clinicId, ':pid': patientId },
-      })
-    ),
-  ]);
-
-  return {
-    visits: visitsRes.Items ?? [],
-    pins: pinsRes.Items ?? [],
-  };
-}
-
-/**
  * Creates or updates a Prescription on a Draft Visit (Doctor only).
  */
 export async function upsertPrescription(caller: CallerContext, args: Record<string, unknown>) {
@@ -379,72 +326,3 @@ export async function upsertPrescription(caller: CallerContext, args: Record<str
   return rx;
 }
 
-/**
- * Dedicated printable prescription query for Doctor and Reception.
- * - Rejects Billing, Assistant, Admin.
- * - Rejects Draft visits (Reception only sees Finalised visits).
- * - Returns ONLY printable fields (no clinicalNotes, medicalHistory, LesionPins, or Photos).
- * - Writes an AuditLog entry for every print view.
- */
-export async function getPrintablePrescription(
-  caller: CallerContext,
-  args: Record<string, unknown>
-) {
-  requireRole(caller, ['Doctor', 'Reception']);
-  const visitId = assertNonEmptyString(args.visitId, 'visitId');
-
-  const visitRes = await ddb.send(
-    new GetCommand({ TableName: process.env.VISIT_TABLE!, Key: { id: visitId } })
-  );
-  if (!visitRes.Item) {
-    throw new Error('NotFound: Visit not found.');
-  }
-  assertSameClinic(caller, visitRes.Item.clinicId as string);
-
-  if (visitRes.Item.status !== 'Finalised') {
-    throw new Error('Forbidden: Only Finalised visits can be printed.');
-  }
-
-  const [clinicRes, patientRes, rxRes, staffRes] = await Promise.all([
-    ddb.send(new GetCommand({ TableName: process.env.CLINIC_TABLE!, Key: { id: caller.clinicId } })),
-    ddb.send(
-      new GetCommand({
-        TableName: process.env.PATIENT_TABLE!,
-        Key: { id: visitRes.Item.patientId as string },
-      })
-    ),
-    ddb.send(new GetCommand({ TableName: process.env.PRESCRIPTION_TABLE!, Key: { id: visitId } })),
-    ddb.send(
-      new QueryCommand({
-        TableName: process.env.STAFF_TABLE!,
-        IndexName: 'byClinic',
-        KeyConditionExpression: 'clinicId = :cid',
-        FilterExpression: '#r = :doc',
-        ExpressionAttributeNames: { '#r': 'role' },
-        ExpressionAttributeValues: { ':cid': caller.clinicId, ':doc': 'Doctor' },
-      })
-    ),
-  ]);
-
-  const doctor = staffRes.Items?.[0];
-
-  // Record audit log for every prescription print view.
-  await writeAuditLog(process.env.AUDIT_LOG_TABLE!, caller, 'PRINT_RX_VIEW', 'Visit', visitId);
-
-  return {
-    visitId,
-    visitDate: visitRes.Item.visitDate,
-    clinicName: clinicRes.Item?.name ?? '',
-    clinicAddress: clinicRes.Item?.address ?? '',
-    doctorName: doctor?.name ?? '',
-    doctorQualification: doctor?.qualification ?? '',
-    doctorRegistrationNo: doctor?.registrationNo ?? '',
-    patientName: patientRes.Item?.name ?? '',
-    patientAge: patientRes.Item?.age ?? 0,
-    patientSex: patientRes.Item?.sex ?? '',
-    patientAllergies: patientRes.Item?.allergies ?? 'None',
-    diagnosis: visitRes.Item.diagnosis ?? '',
-    medicines: rxRes.Item?.items ?? [],
-    followUpDate: rxRes.Item?.followUpDate ?? visitRes.Item.followUpDate ?? '',
-  };
-}

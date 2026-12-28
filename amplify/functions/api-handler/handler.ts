@@ -22,9 +22,6 @@ import {
   addVisitAddendum,
   createVisit,
   deleteLesionPin,
-  fetchPatientTimeline,
-  finaliseVisit,
-  getPrintablePrescription,
   getVisit,
   listLesionPins,
   listPatientLesions,
@@ -33,15 +30,21 @@ import {
   upsertPrescription,
 } from './clinical';
 import {
-  addToQueue,
+  amendVisit,
+  finaliseVisit,
+} from './clinical_amendments';
+import {
+  fetchPatientTimeline,
+  getPrintablePrescription,
+} from './clinical_queries';
+import {
   listBillingPatients,
   listPatients,
-  listQueue,
   recordConsent,
   registerPatient,
   updatePatient,
-  updateQueueStatus,
 } from './patients';
+import { addToQueue, listQueue, updateQueueStatus } from './queue';
 import { createStaffUser, deactivateStaffUser, listClinics, listStaff, setQueueOwnershipMode } from './staff';
 
 interface AppSyncEvent {
@@ -109,6 +112,8 @@ export const handler = async (event: AppSyncEvent) => {
       return updateVisit(caller, args);
     case 'finaliseVisit':
       return finaliseVisit(caller, args);
+    case 'amendVisit':
+      return amendVisit(caller, args);
     case 'addVisitAddendum':
       return addVisitAddendum(caller, args);
     case 'fetchVisit':

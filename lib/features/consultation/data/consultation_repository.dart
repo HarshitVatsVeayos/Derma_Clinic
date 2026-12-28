@@ -37,7 +37,7 @@ class ConsultationRepository {
     return Visit.fromJson(data as Map<String, dynamic>);
   }
 
-  /// Saves updates to a Draft visit.
+  /// Saves updates to a Draft visit (never writes payments).
   Future<Visit> saveVisitDraft({
     required String visitId,
     String? chiefComplaint,
@@ -45,6 +45,10 @@ class ConsultationRepository {
     String? diagnosis,
     String? clinicalNotes,
     String? followUpDate,
+    String? followUpReason,
+    bool? noMedicines,
+    bool? noFollowUp,
+    double? bsaPercent,
   }) async {
     const doc = r'''
       mutation SaveVisitDraft(
@@ -53,7 +57,11 @@ class ConsultationRepository {
         $complaintDuration: String,
         $diagnosis: String,
         $clinicalNotes: String,
-        $followUpDate: String
+        $followUpDate: String,
+        $followUpReason: String,
+        $noMedicines: Boolean,
+        $noFollowUp: Boolean,
+        $bsaPercent: Float
       ) {
         saveVisitDraft(
           visitId: $visitId,
@@ -61,7 +69,11 @@ class ConsultationRepository {
           complaintDuration: $complaintDuration,
           diagnosis: $diagnosis,
           clinicalNotes: $clinicalNotes,
-          followUpDate: $followUpDate
+          followUpDate: $followUpDate,
+          followUpReason: $followUpReason,
+          noMedicines: $noMedicines,
+          noFollowUp: $noFollowUp,
+          bsaPercent: $bsaPercent
         )
       }
     ''';
@@ -75,6 +87,10 @@ class ConsultationRepository {
         'diagnosis': diagnosis,
         'clinicalNotes': clinicalNotes,
         'followUpDate': followUpDate,
+        'followUpReason': followUpReason,
+        'noMedicines': noMedicines,
+        'noFollowUp': noFollowUp,
+        'bsaPercent': bsaPercent,
       },
     );
     return Visit.fromJson(data as Map<String, dynamic>);
@@ -84,16 +100,56 @@ class ConsultationRepository {
   Future<Visit> finaliseVisit({
     required String visitId,
     required String diagnosis,
+    String? followUpDate,
+    String? followUpReason,
+    bool? noMedicines,
+    bool? noFollowUp,
   }) async {
     const doc = r'''
-      mutation FinaliseVisit($visitId: String!, $diagnosis: String) {
-        finaliseVisit(visitId: $visitId, diagnosis: $diagnosis)
+      mutation FinaliseVisit(
+        $visitId: String!,
+        $diagnosis: String,
+        $followUpDate: String,
+        $followUpReason: String,
+        $noMedicines: Boolean,
+        $noFollowUp: Boolean
+      ) {
+        finaliseVisit(
+          visitId: $visitId,
+          diagnosis: $diagnosis,
+          followUpDate: $followUpDate,
+          followUpReason: $followUpReason,
+          noMedicines: $noMedicines,
+          noFollowUp: $noFollowUp
+        )
       }
     ''';
     final data = await _client.mutate(
       'finaliseVisit',
       doc,
-      variables: {'visitId': visitId, 'diagnosis': diagnosis},
+      variables: {
+        'visitId': visitId,
+        'diagnosis': diagnosis,
+        'followUpDate': followUpDate,
+        'followUpReason': followUpReason,
+        'noMedicines': noMedicines,
+        'noFollowUp': noFollowUp,
+      },
+    );
+    return Visit.fromJson(data as Map<String, dynamic>);
+  }
+
+  /// Creates an atomic v2+ Draft amendment from a Finalised visit (Doctor-only).
+  Future<Visit> amendVisit(String visitId) async {
+    const doc = r'''
+      mutation AmendVisit($visitId: String!) {
+        amendVisit(visitId: $visitId)
+      }
+    ''';
+    final data = await _client.mutate(
+      'amendVisit',
+      doc,
+      variables: {'visitId': visitId},
     );
     return Visit.fromJson(data as Map<String, dynamic>);
   }

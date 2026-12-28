@@ -70,7 +70,7 @@ class PatientProfilePage extends ConsumerWidget {
         if (patient != null)
           Text(
             patient.age != null
-                ? '${patient.age} yrs • ${patient.sex ?? ''} • Skin ${patient.fitzpatrickSkinType ?? '-'} • Allergies: ${patient.allergies ?? 'None'}'
+                ? 'Age: ${patient.ageAtLastVisitLabel} • ${patient.sex ?? ''} • Skin ${patient.fitzpatrickSkinType ?? '-'} • Allergies: ${patient.allergies ?? 'None'}${patient.address.isNotEmpty ? ' • ${patient.address}' : ''}'
                 : 'Mobile: ${patient.phone}',
           ),
         const SizedBox(height: 14),

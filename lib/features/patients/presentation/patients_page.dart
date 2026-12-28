@@ -37,6 +37,8 @@ class PatientsPage extends ConsumerStatefulWidget {
 class _PatientsPageState extends ConsumerState<PatientsPage> {
   final _nameCtrl = TextEditingController();
   final _ageCtrl = TextEditingController();
+  final _ageMonthsCtrl = TextEditingController(text: '0');
+  final _addressCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController();
   final _allergiesCtrl = TextEditingController();
   final _timeCtrl = TextEditingController(text: '11:00');
@@ -61,6 +63,8 @@ class _PatientsPageState extends ConsumerState<PatientsPage> {
   void dispose() {
     _nameCtrl.dispose();
     _ageCtrl.dispose();
+    _ageMonthsCtrl.dispose();
+    _addressCtrl.dispose();
     _phoneCtrl.dispose();
     _allergiesCtrl.dispose();
     _timeCtrl.dispose();
@@ -134,10 +138,14 @@ class _PatientsPageState extends ConsumerState<PatientsPage> {
 
   Future<void> _register() async {
     final age = int.tryParse(_ageCtrl.text.trim());
+    final ageMonths = _ageMonthsCtrl.text.trim().isEmpty
+        ? 0
+        : int.tryParse(_ageMonthsCtrl.text.trim()) ?? -1;
     final err = PatientValidator.validate(
       name: _nameCtrl.text,
       phone: _phoneCtrl.text,
       age: age,
+      ageMonths: ageMonths,
     );
     if (err != null) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
@@ -151,6 +159,8 @@ class _PatientsPageState extends ConsumerState<PatientsPage> {
           .registerPatient(
             name: _nameCtrl.text.trim(),
             age: age!,
+            ageMonths: ageMonths,
+            address: _addressCtrl.text.trim(),
             sex: _sex,
             skinType: _skin,
             allergies: _allergiesCtrl.text.trim(),
@@ -159,6 +169,8 @@ class _PatientsPageState extends ConsumerState<PatientsPage> {
           );
       _nameCtrl.clear();
       _ageCtrl.clear();
+      _ageMonthsCtrl.text = '0';
+      _addressCtrl.clear();
       _phoneCtrl.clear();
       _allergiesCtrl.clear();
       ref.invalidate(patientsListProvider);
@@ -273,7 +285,19 @@ class _PatientsPageState extends ConsumerState<PatientsPage> {
                           child: TextField(
                             controller: _ageCtrl,
                             keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(labelText: 'Age'),
+                            decoration: const InputDecoration(
+                              labelText: 'Age (yrs)',
+                            ),
+                          ),
+                        ),
+                        SizedBox(
+                          width: 110,
+                          child: TextField(
+                            controller: _ageMonthsCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'Months (0-11)',
+                            ),
                           ),
                         ),
                         SizedBox(
@@ -331,6 +355,15 @@ class _PatientsPageState extends ConsumerState<PatientsPage> {
                           ),
                         ),
                         SizedBox(
+                          width: 200,
+                          child: TextField(
+                            controller: _addressCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'Address (optional)',
+                            ),
+                          ),
+                        ),
+                        SizedBox(
                           width: 110,
                           child: TextField(
                             controller: _timeCtrl,
@@ -366,7 +399,7 @@ class _PatientsPageState extends ConsumerState<PatientsPage> {
                 children: [
                   ..._patients.map((p) {
                     final details = p.age != null
-                        ? '${p.patientCode} • Age ${p.age} ${p.sex ?? ''} • Skin ${p.fitzpatrickSkinType ?? '-'} • Allergies: ${p.allergies ?? 'None'}'
+                        ? '${p.patientCode} • Age ${p.ageAtLastVisitLabel} • ${p.sex ?? ''} • Skin ${p.fitzpatrickSkinType ?? '-'} • Allergies: ${p.allergies ?? 'None'}'
                         : '${p.patientCode} • Mobile: ${p.phone}';
                     return ListTile(
                       leading: const CircleAvatar(
