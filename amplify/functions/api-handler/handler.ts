@@ -42,7 +42,7 @@ import {
   updatePatient,
   updateQueueStatus,
 } from './patients';
-import { createClinic, createStaffUser, deactivateStaffUser, listClinics, listStaff } from './staff';
+import { createStaffUser, deactivateStaffUser, listClinics, listStaff, setQueueOwnershipMode } from './staff';
 
 interface AppSyncEvent {
   fieldName?: string;
@@ -91,6 +91,8 @@ export const handler = async (event: AppSyncEvent) => {
       return listQueue(caller, args);
     case 'updateQueueStatus':
       return updateQueueStatus(caller, args);
+    case 'setQueueOwnershipMode':
+      return setQueueOwnershipMode(caller, args);
     case 'bookAppointment':
       return bookAppointment(caller, args);
     case 'fetchAppointments':

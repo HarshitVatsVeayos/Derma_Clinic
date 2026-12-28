@@ -28,6 +28,8 @@ const schema = a
         gstPercent: a.integer(),
         upiId: a.string(),
         defaultFeePaise: a.integer().required(),
+        patientSeqCounter: a.integer(),
+        queueOwnershipMode: a.string(),
         language: a.string(),
         plan: a.string(),
       })
@@ -196,6 +198,7 @@ const schema = a
         billId: a.string().required(),
         patientId: a.string().required(),
         receiptCode: a.string().required(),
+        idempotencyKey: a.string(),
         amountPaise: a.integer().required(),
         mode: a.string().required(),
         paidAt: a.string().required(),
@@ -385,6 +388,15 @@ const schema = a
       .authorization((allow) => [allow.authenticated()])
       .handler(a.handler.function(apiHandler)),
 
+    setQueueOwnershipMode: a
+      .mutation()
+      .arguments({
+        mode: a.string().required(),
+      })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(apiHandler)),
+
     recordConsent: a
       .mutation()
       .arguments({
@@ -540,6 +552,7 @@ const schema = a
         billId: a.string().required(),
         amountPaise: a.integer().required(),
         mode: a.string().required(),
+        idempotencyKey: a.string().required(),
       })
       .returns(a.json())
       .authorization((allow) => [allow.authenticated()])
@@ -562,6 +575,7 @@ const schema = a
       .arguments({
         paymentId: a.string().required(),
         amountPaise: a.integer().required(),
+        idempotencyKey: a.string().required(),
       })
       .returns(a.json())
       .authorization((allow) => [allow.authenticated()])

@@ -4,6 +4,7 @@
 // Used by: records_page.dart, patient_profile_page.dart, print_rx_page.dart, consultation_page.dart.
 // Security note: Server calculates all totals/balances and validates refunds.
 
+import 'dart:math';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/data/graphql_client.dart';
 import '../domain/billing_models.dart';
@@ -80,36 +81,74 @@ class BillingRepository {
     );
   }
 
+  static final _rng = Random.secure();
+
+  /// Generates a unique per-action idempotency key so retries never double-record money.
+  static String _newIdempotencyKey(String prefix) {
+    final ts = DateTime.now().microsecondsSinceEpoch;
+    final rand = _rng.nextInt(1 << 30).toRadixString(36);
+    return '$prefix-$ts-$rand';
+  }
+
   Future<void> recordPayment({
     required String billId,
     required int amountPaise,
     required String mode,
+    String? idempotencyKey,
   }) async {
     const doc = r'''
-      mutation RecordPay($billId: String!, $amountPaise: Int!, $mode: String!) {
-        recordPayment(billId: $billId, amountPaise: $amountPaise, mode: $mode)
+      mutation RecordPay(
+        $billId: String!,
+        $amountPaise: Int!,
+        $mode: String!,
+        $idempotencyKey: String!
+      ) {
+        recordPayment(
+          billId: $billId,
+          amountPaise: $amountPaise,
+          mode: $mode,
+          idempotencyKey: $idempotencyKey
+        )
       }
     ''';
     await _client.mutate(
       'recordPayment',
       doc,
-      variables: {'billId': billId, 'amountPaise': amountPaise, 'mode': mode},
+      variables: {
+        'billId': billId,
+        'amountPaise': amountPaise,
+        'mode': mode,
+        'idempotencyKey': idempotencyKey ?? _newIdempotencyKey('pay'),
+      },
     );
   }
 
   Future<void> refundPayment({
     required String paymentId,
     required int amountPaise,
+    String? idempotencyKey,
   }) async {
     const doc = r'''
-      mutation RefundPay($paymentId: String!, $amountPaise: Int!) {
-        refundPayment(paymentId: $paymentId, amountPaise: $amountPaise)
+      mutation RefundPay(
+        $paymentId: String!,
+        $amountPaise: Int!,
+        $idempotencyKey: String!
+      ) {
+        refundPayment(
+          paymentId: $paymentId,
+          amountPaise: $amountPaise,
+          idempotencyKey: $idempotencyKey
+        )
       }
     ''';
     await _client.mutate(
       'refundPayment',
       doc,
-      variables: {'paymentId': paymentId, 'amountPaise': amountPaise},
+      variables: {
+        'paymentId': paymentId,
+        'amountPaise': amountPaise,
+        'idempotencyKey': idempotencyKey ?? _newIdempotencyKey('ref'),
+      },
     );
   }
 

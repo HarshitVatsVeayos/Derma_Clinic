@@ -11,6 +11,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../auth/domain/auth_user.dart';
 import '../../auth/presentation/auth_controller.dart';
+import '../../records/presentation/records_page.dart';
 import '../data/queue_repository.dart';
 import '../domain/queue_entry.dart';
 
@@ -38,8 +39,23 @@ class QueuePage extends ConsumerStatefulWidget {
 }
 
 class _QueuePageState extends ConsumerState<QueuePage> {
-  String _ownershipMode = 'ReceptionLed';
   bool _busy = false;
+
+  Future<void> _setOwnershipMode(String mode) async {
+    setState(() => _busy = true);
+    try {
+      await ref.read(queueRepositoryProvider).setQueueOwnershipMode(mode);
+      ref.invalidate(clinicSettingsProvider);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   Future<void> _setStatus(String id, String status) async {
     setState(() => _busy = true);
@@ -81,8 +97,13 @@ class _QueuePageState extends ConsumerState<QueuePage> {
     final user = ref.watch(authControllerProvider).user;
     final asyncQueue = ref.watch(queueControllerProvider);
     final asyncAppts = ref.watch(appointmentsProvider);
+    final clinicCfg = ref.watch(clinicSettingsProvider).valueOrNull;
+    final ownershipMode = clinicCfg?.queueOwnershipMode ?? 'ReceptionLed';
     final isDoctor = user?.role == StaffRole.doctor;
+    final isReception = user?.role == StaffRole.reception;
     final canMutate = user?.role != StaffRole.billing;
+    final canChangeStatus =
+        canMutate && !(ownershipMode == 'DoctorLed' && isReception);
 
     return RefreshIndicator(
       onRefresh: () async {
@@ -108,7 +129,7 @@ class _QueuePageState extends ConsumerState<QueuePage> {
                     ),
                   ),
                   Text(
-                    '${todayIstDate()} (IST) • $_ownershipMode ownership',
+                    '${todayIstDate()} (IST) • $ownershipMode ownership',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],
@@ -118,15 +139,17 @@ class _QueuePageState extends ConsumerState<QueuePage> {
                 children: [
                   ChoiceChip(
                     label: const Text('Reception-led'),
-                    selected: _ownershipMode == 'ReceptionLed',
-                    onSelected: (_) =>
-                        setState(() => _ownershipMode = 'ReceptionLed'),
+                    selected: ownershipMode == 'ReceptionLed',
+                    onSelected: isDoctor && !_busy
+                        ? (_) => _setOwnershipMode('ReceptionLed')
+                        : null,
                   ),
                   ChoiceChip(
                     label: const Text('Doctor-led'),
-                    selected: _ownershipMode == 'DoctorLed',
-                    onSelected: (_) =>
-                        setState(() => _ownershipMode = 'DoctorLed'),
+                    selected: ownershipMode == 'DoctorLed',
+                    onSelected: isDoctor && !_busy
+                        ? (_) => _setOwnershipMode('DoctorLed')
+                        : null,
                   ),
                   if (canMutate)
                     ElevatedButton.icon(
@@ -176,7 +199,7 @@ class _QueuePageState extends ConsumerState<QueuePage> {
                       subtitle: Text(
                         'IST Date: ${q.visitDate} • Status: ${q.status}',
                       ),
-                      trailing: _busy || !canMutate
+                      trailing: _busy || !canChangeStatus
                           ? null
                           : _buildAction(q, isDoctor),
                     );

@@ -147,7 +147,8 @@ async function runTests() {
     docAToken,
     `mutation { registerPatient(name: "NoConsent Test", age: 25, sex: "F", fitzpatrickSkinType: "III") }`
   );
-  const freshPatientId = (JSON.parse(freshRes.body.data!.registerPatient as string) as { patient: { id: string } }).patient.id;
+  const freshPatient = (JSON.parse(freshRes.body.data!.registerPatient as string) as { patient: { id: string; patientCode: string } }).patient;
+  const freshPatientId = freshPatient.id;
   await expectRejected('Doctor requesting photo upload without Consent', () =>
     rawGraphQL(
       gqlUrl,
@@ -156,6 +157,108 @@ async function runTests() {
       { pid: freshPatientId }
     )
   );
+
+  // Test 6: Atomic sequential patient code per clinic (P-XXXX).
+  const secondRes = await rawGraphQL(
+    gqlUrl,
+    docAToken,
+    `mutation { registerPatient(name: "Seq Test", age: 31, sex: "M", fitzpatrickSkinType: "IV") }`
+  );
+  const secondPatient = (JSON.parse(secondRes.body.data!.registerPatient as string) as { patient: { id: string; patientCode: string } }).patient;
+  const seq1 = Number(freshPatient.patientCode.replace('P-', ''));
+  const seq2 = Number(secondPatient.patientCode.replace('P-', ''));
+  assert.match(freshPatient.patientCode, /^P-\d{4,}$/, 'First patient code must match P-XXXX');
+  assert.equal(seq2, seq1 + 1, 'Second patient code must increment atomically by 1');
+  console.log(`PASS [verified]: Sequential patient codes ${freshPatient.patientCode} -> ${secondPatient.patientCode}`);
+
+  // Test 7: Server enforcement of queueOwnershipMode (DoctorLed rejects Reception status changes).
+  await expectRejected('Reception calling setQueueOwnershipMode', () =>
+    rawGraphQL(gqlUrl, recAToken, `mutation { setQueueOwnershipMode(mode: "DoctorLed") }`)
+  );
+  await rawGraphQL(gqlUrl, docAToken, `mutation { setQueueOwnershipMode(mode: "DoctorLed") }`);
+  const qRes = await rawGraphQL(
+    gqlUrl,
+    docAToken,
+    `mutation ($pid: String!) { addToQueue(patientId: $pid, visitTime: "10:00", ownershipMode: "DoctorLed") }`,
+    { pid: freshPatientId }
+  );
+  const qEntry = JSON.parse(qRes.body.data!.addToQueue as string) as { id: string };
+  await expectRejected('Reception calling updateQueueStatus when DoctorLed', () =>
+    rawGraphQL(
+      gqlUrl,
+      recAToken,
+      `mutation ($qid: String!) { updateQueueStatus(queueEntryId: $qid, status: "InConsultation") }`,
+      { qid: qEntry.id }
+    )
+  );
+  await rawGraphQL(gqlUrl, docAToken, `mutation { setQueueOwnershipMode(mode: "ReceptionLed") }`);
+  console.log('PASS [verified]: Queue ownership mode DoctorLed enforced on server and restored');
+
+  // Test 8: Doctor-only refunds + idempotencyKey atomic transaction on recordPayment & refundPayment.
+  const billRes = await rawGraphQL(
+    gqlUrl,
+    bilAToken,
+    `mutation ($pid: String!) { issueBill(patientId: $pid, billType: "Consultation", itemDescription: "Test Fee", amountPaise: 50000, paidNowPaise: 0) }`,
+    { pid: freshPatientId }
+  );
+  const { bill } = JSON.parse(billRes.body.data!.issueBill as string) as { bill: { id: string } };
+  const idemPayKey = `neg-pay-${Date.now()}`;
+  const payRes1 = await rawGraphQL(
+    gqlUrl,
+    bilAToken,
+    `mutation ($bid: String!, $k: String!) { recordPayment(billId: $bid, amountPaise: 20000, mode: "Cash", idempotencyKey: $k) }`,
+    { bid: bill.id, k: idemPayKey }
+  );
+  const pay1 = JSON.parse(payRes1.body.data!.recordPayment as string) as { payment: { id: string }; bill: { paidAmountPaise: number; balancePaise: number } };
+  // Retry with the same idempotencyKey — must NOT record 20000 twice.
+  const payRes2 = await rawGraphQL(
+    gqlUrl,
+    bilAToken,
+    `mutation ($bid: String!, $k: String!) { recordPayment(billId: $bid, amountPaise: 20000, mode: "Cash", idempotencyKey: $k) }`,
+    { bid: bill.id, k: idemPayKey }
+  );
+  const pay2 = JSON.parse(payRes2.body.data!.recordPayment as string) as { idempotentReplay?: boolean; bill: { paidAmountPaise: number; balancePaise: number } };
+  assert.equal(pay1.bill.paidAmountPaise, 20000);
+  assert.equal(pay2.bill.paidAmountPaise, 20000, 'Idempotent payment retry must keep paidAmountPaise at 20000');
+  assert.equal(pay2.idempotentReplay, true);
+  console.log('PASS [verified]: recordPayment idempotencyKey prevented double charge');
+
+  await expectRejected('Reception calling refundPayment', () =>
+    rawGraphQL(
+      gqlUrl,
+      recAToken,
+      `mutation ($pid: String!) { refundPayment(paymentId: $pid, amountPaise: 5000, idempotencyKey: "rec-ref-1") }`,
+      { pid: pay1.payment.id }
+    )
+  );
+  await expectRejected('Billing calling refundPayment', () =>
+    rawGraphQL(
+      gqlUrl,
+      bilAToken,
+      `mutation ($pid: String!) { refundPayment(paymentId: $pid, amountPaise: 5000, idempotencyKey: "bil-ref-1") }`,
+      { pid: pay1.payment.id }
+    )
+  );
+
+  const idemRefKey = `neg-ref-${Date.now()}`;
+  const ref1 = await rawGraphQL(
+    gqlUrl,
+    docAToken,
+    `mutation ($pid: String!, $k: String!) { refundPayment(paymentId: $pid, amountPaise: 10000, idempotencyKey: $k) }`,
+    { pid: pay1.payment.id, k: idemRefKey }
+  );
+  const refBody1 = JSON.parse(ref1.body.data!.refundPayment as string) as { bill: { paidAmountPaise: number } };
+  const ref2 = await rawGraphQL(
+    gqlUrl,
+    docAToken,
+    `mutation ($pid: String!, $k: String!) { refundPayment(paymentId: $pid, amountPaise: 10000, idempotencyKey: $k) }`,
+    { pid: pay1.payment.id, k: idemRefKey }
+  );
+  const refBody2 = JSON.parse(ref2.body.data!.refundPayment as string) as { idempotentReplay?: boolean; bill: { paidAmountPaise: number } };
+  assert.equal(refBody1.bill.paidAmountPaise, 10000);
+  assert.equal(refBody2.bill.paidAmountPaise, 10000, 'Idempotent refund retry must keep paidAmountPaise at 10000');
+  assert.equal(refBody2.idempotentReplay, true);
+  console.log('PASS [verified]: Doctor-only refundPayment & idempotencyKey verified');
 
   console.log('All negative security tests passed.');
 }

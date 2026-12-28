@@ -485,14 +485,17 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
                           '${p.receiptCode} (${p.mode}) • ${formatPaise(p.amountPaise)}',
                         ),
                         subtitle: Text(p.paidAt.split('T').first),
+                        // Refunds are Doctor-only on both UI and server.
                         trailing: p.isRefund
                             ? const Chip(label: Text('Refund'))
-                            : OutlinedButton(
-                                onPressed: _busy
-                                    ? null
-                                    : () => _refundReceipt(p, payments),
-                                child: const Text('Refund'),
-                              ),
+                            : (user?.role == StaffRole.doctor
+                                  ? OutlinedButton(
+                                      onPressed: _busy
+                                          ? null
+                                          : () => _refundReceipt(p, payments),
+                                      child: const Text('Refund'),
+                                    )
+                                  : null),
                       ),
                     ),
                   ],

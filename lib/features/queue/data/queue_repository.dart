@@ -138,4 +138,22 @@ class QueueRepository {
       variables: {'appointmentId': appointmentId},
     );
   }
+
+  /// Updates the clinic queue ownership mode ('ReceptionLed' or 'DoctorLed'). Doctor-only.
+  Future<String> setQueueOwnershipMode(String mode) async {
+    const doc = r'''
+      mutation SetQueueOwnershipMode($mode: String!) {
+        setQueueOwnershipMode(mode: $mode)
+      }
+    ''';
+    final data = await _client.mutate(
+      'setQueueOwnershipMode',
+      doc,
+      variables: {'mode': mode},
+    );
+    if (data is Map<String, dynamic>) {
+      return (data['queueOwnershipMode'] ?? mode).toString();
+    }
+    return mode;
+  }
 }

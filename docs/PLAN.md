@@ -160,7 +160,7 @@ All monetary values are stored as **integer paise** (e.g., ₹500.00 = `50000`).
 
 | Model | Fields |
 |---|---|
-| **Clinic** | `id`, `clinicId`, `name`, `address`, `gstin`, `gstPercent`, `upiId`, `defaultFeePaise` (int), `language` (`en` \| `hi`), `plan` (`Plan1` \| `Plan2` \| `Plan3`), `createdAt`, `updatedAt` |
+| **Clinic** | `id`, `clinicId`, `name`, `address`, `gstin`, `gstPercent`, `upiId`, `defaultFeePaise` (int), `patientSeqCounter` (int), `queueOwnershipMode` (`ReceptionLed` \| `DoctorLed`), `language` (`en` \| `hi`), `plan` (`Plan1` \| `Plan2` \| `Plan3`), `createdAt`, `updatedAt` |
 | **Staff** | `id`, `clinicId`, `cognitoSub`, `email`, `name`, `phone`, `role` (`Doctor` \| `Reception` \| `Assistant` \| `Billing` \| `Admin`), `qualification`, `registrationNo`, `isActive`, `createdAt`, `updatedAt` |
 | **Patient** | `id`, `clinicId`, `patientCode`, `name`, `phone`, `age`, `sex` (`F` \| `M` \| `Other`), `fitzpatrickSkinType` (`I`–`VI`), `allergies`, `medicalHistory`, `currentMedicines`, `keloidHistory`, `scars`, `recentTanning`, `photosensitisingMeds`, `abhaId`, `isArchived` (bool), `createdAt`, `updatedAt` |
 | **QueueEntry** | `id`, `clinicId`, `patientId`, `doctorId`, `tokenNumber`, `visitDate`, `visitTime`, `status` (`Waiting` \| `InConsultation` \| `Done`), `ownershipMode` (`ReceptionLed` \| `DoctorLed`), `createdAt`, `updatedAt` |
@@ -170,7 +170,7 @@ All monetary values are stored as **integer paise** (e.g., ₹500.00 = `50000`).
 | **Photo** | `id`, `clinicId`, `patientId`, `visitId`, `lesionPinId`, `consentId`, `category` (`Before` \| `After` \| `General`), `s3Key`, `capturedDate`, `annotations` (`[{ xPercent, yPercent, text }]` — Later), `createdAt`, `updatedAt` |
 | **Consent** | `id`, `clinicId`, `patientId`, `type` (`Photo` \| `Treatment` \| `WhatsApp` \| `SMS`), `granted` (bool), `recordedAt`, `withdrawnAt`, `recordedByStaffId`, `createdAt`, `updatedAt` |
 | **Bill** | `id`, `clinicId`, `patientId`, `visitId`, `billType` (`Consultation` \| `Procedure` \| `Package` \| `Product`), `itemDescription`, `amountPaise` (int), `paidAmountPaise` (int, server-calculated), `balancePaise` (int, server-calculated), `status` (`Unpaid` \| `Partial` \| `Paid`, server-calculated), `voided` (bool), `createdAt`, `updatedAt` |
-| **Payment** | `id`, `clinicId`, `billId`, `patientId`, `receiptCode`, `amountPaise` (int), `mode` (`Cash` \| `UPI` \| `Card`), `paidAt`, `refundOfPaymentId`, `recordedByStaffId`, `voided` (bool), `createdAt`, `updatedAt` |
+| **Payment** | `id`, `clinicId`, `billId`, `patientId`, `receiptCode`, `idempotencyKey`, `amountPaise` (int), `mode` (`Cash` \| `UPI` \| `Card`), `paidAt`, `refundOfPaymentId`, `recordedByStaffId`, `voided` (bool), `createdAt`, `updatedAt` |
 | **AuditLog** | `id`, `clinicId`, `actorStaffId`, `actorRole`, `action`, `targetType`, `targetId`, `occurredAt`, `createdAt`, `updatedAt` *(no PII/PHI logged)* |
 
 ---
@@ -214,11 +214,17 @@ Legend: **R** = Read, **C** = Create, **U** = Update, **D** = Delete, **—** = 
      3. Rejects if `Visit.status != Finalised` (Drafts are never visible to Reception).
      4. Returns **only** the printable DTO: clinic details, doctor details, patient `name`, `age`, `sex`, `allergies`, `visitDate`, `diagnosis`, `medicines`, and `followUpDate` — omitting `clinicalNotes`, `medicalHistory`, `currentMedicines`, `LesionPin`, and `Photo`.
      5. Writes an `AuditLog` entry (`action: PRINT_RX_VIEW`, `targetType: Visit`, `targetId: visitId`).
-5. **Server-Side Money Calculations**:
-   - Clients submit `amountPaise` when creating a `Bill` and `amountPaise` + `mode` when creating a `Payment`.
-   - The server resolver validates `amountPaise > 0` (and `<= bill.balancePaise`), atomically records the `Payment`, recomputes `Bill.paidAmountPaise`, `Bill.balancePaise`, and `Bill.status` (`Unpaid` | `Partial` | `Paid`) on the server, and rejects any client-supplied `paidAmountPaise`, `balancePaise`, or `status`.
-6. **Photo Consent Gate**:
+5. **Server-Side Money Calculations, Idempotency & Doctor-Only Refunds**:
+   - Clients submit `amountPaise` and a required `idempotencyKey` when calling `recordPayment` or `refundPayment`.
+   - The server executes an atomic DynamoDB `TransactWriteCommand` (preventing duplicate charges/refunds on retries) and computes `Bill.paidAmountPaise`, `Bill.balancePaise`, and `Bill.status` (`Unpaid` | `Partial` | `Paid`).
+   - **Refunds are Doctor-only**: `Reception`, `Billing`, `Assistant`, and `Admin` are rejected on `refundPayment`.
+6. **Queue Ownership & Sequential Patient Codes**:
+   - `Clinic.queueOwnershipMode` (`ReceptionLed` | `DoctorLed`) can only be changed by the `Doctor`. When `DoctorLed`, the server rejects `Reception` calls to `updateQueueStatus`.
+   - Patient registration atomically increments `Clinic.patientSeqCounter` to assign sequential `P-0001` codes per clinic.
+7. **Photo Consent Gate**:
    - Server resolver checks `Consent` (`type: Photo`, `granted: true`) before generating S3 presigned upload/read URLs.
+8. **PDF Font**:
+   - Bundled `NotoSans` font is used in Prescription & Tax Invoice PDFs for crisp `₹` rendering across all 4 platforms.
 
 ---
 
@@ -235,7 +241,8 @@ Legend: **R** = Read, **C** = Create, **U** = Update, **D** = Delete, **—** = 
 8. **AuditLog**: Server-side `AuditLog` written on all mutations and `Print Rx` views from Day 1.
 
 ### Later (Phase 2+)
-- Phone SMS OTP login
+- Single scrolling consultation page, structured medicines, and frozen clinician snapshots (`D1`)
+- `AccountSuspendedPage` lockout UI (`D5`)
 - Dashboard (KPIs, alerts, grouped bar/pie charts, 6 layout templates)
 - GST tax invoice & GSTIN/CGST/SGST breakdown
 - Photo annotation (tap-to-annotate marks on saved photos)
@@ -275,8 +282,12 @@ Legend: **R** = Read, **C** = Create, **U** = Update, **D** = Delete, **—** = 
    - `Billing` calling `getPrintablePrescription`, `Visit`, `Prescription`, `LesionPin`, or `Photo` is rejected.
    - `Billing` patient query returns only `id`, `patientCode`, `name`, `phone` (no `allergies`, `medicalHistory`, `fitzpatrickSkinType`).
    - `Reception` / `Billing` bill queries never return `diagnosis`.
-5. **Money & Consent**:
+5. **Money, Idempotency, Queue Ownership & Consent**:
    - Creating a `Bill` or `Payment` with `amountPaise <= 0`, or `Payment.amountPaise > bill.balancePaise`, or client-supplied `paidAmountPaise`/`balancePaise`/`status` is rejected/ignored in favour of server calculation.
+   - `Reception` or `Billing` calling `refundPayment` is rejected (Doctor-only).
+   - Retrying `recordPayment` or `refundPayment` with the same `idempotencyKey` does not record money twice.
+   - `Reception` calling `updateQueueStatus` when `Clinic.queueOwnershipMode == DoctorLed` is rejected; `Reception` calling `setQueueOwnershipMode` is rejected.
+   - Registering patients assigns sequential `P-0001` codes per clinic.
    - Requesting a `Photo` upload/read URL without an active `Consent` (`type: Photo`, `granted: true`) is rejected.
 
 ---

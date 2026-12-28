@@ -60,6 +60,8 @@ export async function createClinic(caller: CallerContext, args: Record<string, u
     gstPercent: 0,
     upiId: typeof args.upiId === 'string' ? args.upiId.trim() : '',
     defaultFeePaise,
+    patientSeqCounter: 0,
+    queueOwnershipMode: 'ReceptionLed',
     language: 'en',
     plan: typeof args.plan === 'string' ? args.plan : 'Plan1',
     createdAt: now,
@@ -262,4 +264,34 @@ export async function deactivateStaffUser(caller: CallerContext, args: Record<st
 
   await writeAuditLog(process.env.AUDIT_LOG_TABLE!, caller, 'DEACTIVATE_STAFF', 'Staff', staffId);
   return { ...existing.Item, isActive: false, updatedAt: now };
+}
+
+/**
+ * Updates Clinic.queueOwnershipMode ('ReceptionLed' | 'DoctorLed') — Doctor only.
+ */
+export async function setQueueOwnershipMode(caller: CallerContext, args: Record<string, unknown>) {
+  requireRole(caller, ['Doctor']);
+  const mode = assertNonEmptyString(args.mode, 'mode');
+  if (mode !== 'ReceptionLed' && mode !== 'DoctorLed') {
+    throw new Error('ValidationError: mode must be ReceptionLed or DoctorLed.');
+  }
+
+  const now = new Date().toISOString();
+  await ddb.send(
+    new UpdateCommand({
+      TableName: process.env.CLINIC_TABLE!,
+      Key: { id: caller.clinicId },
+      UpdateExpression: 'SET queueOwnershipMode = :m, updatedAt = :u',
+      ExpressionAttributeValues: { ':m': mode, ':u': now },
+    })
+  );
+
+  await writeAuditLog(
+    process.env.AUDIT_LOG_TABLE!,
+    caller,
+    'SET_QUEUE_OWNERSHIP',
+    'Clinic',
+    caller.clinicId
+  );
+  return { clinicId: caller.clinicId, queueOwnershipMode: mode, updatedAt: now };
 }

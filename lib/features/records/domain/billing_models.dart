@@ -84,6 +84,7 @@ class ClinicBillingSettings {
     required this.gstin,
     required this.gstPercent,
     required this.upiId,
+    this.queueOwnershipMode = 'ReceptionLed',
   });
 
   final String clinicId;
@@ -92,6 +93,7 @@ class ClinicBillingSettings {
   final String gstin;
   final int gstPercent;
   final String upiId;
+  final String queueOwnershipMode;
 
   factory ClinicBillingSettings.fromJson(Map<String, dynamic> json) {
     return ClinicBillingSettings(
@@ -101,6 +103,8 @@ class ClinicBillingSettings {
       gstin: (json['gstin'] ?? '').toString(),
       gstPercent: (json['gstPercent'] as num?)?.toInt() ?? 0,
       upiId: (json['upiId'] ?? '').toString(),
+      queueOwnershipMode: (json['queueOwnershipMode'] ?? 'ReceptionLed')
+          .toString(),
     );
   }
 }

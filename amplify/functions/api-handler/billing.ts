@@ -1,16 +1,22 @@
 /**
  * File: amplify/functions/api-handler/billing.ts
- * Purpose: Handles Bill creation, Payment recording, and listing bills/payments
- * using integer paise and server-calculated paidAmountPaise, balancePaise, and status.
+ * Purpose: Handles Bill creation, atomic idempotent Payment & Doctor-only Refund
+ * transactions in integer paise, Patient Ledger, and Clinic GST/Queue settings.
  * Used by: amplify/functions/api-handler/handler.ts.
  * Security note:
  * - Bills never store or return diagnosis.
- * - Client-supplied paidAmountPaise, balancePaise, or status are ignored; server computes them.
- * - Admin is denied all billing access.
+ * - Refunds are strictly Doctor-only.
+ * - Payments and refunds use idempotencyKey + DynamoDB TransactWriteCommand so retries
+ *   never record money twice.
  */
 
-import { GetCommand, PutCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
-import { randomUUID } from 'node:crypto';
+import {
+  GetCommand,
+  PutCommand,
+  QueryCommand,
+  TransactWriteCommand,
+} from '@aws-sdk/lib-dynamodb';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   assertNonEmptyString,
   assertPositiveInt,
@@ -21,13 +27,14 @@ import {
   writeAuditLog,
 } from '../shared/auth-context';
 
+/** Derives a deterministic DynamoDB key from clinicId + idempotencyKey. */
+function deterministicId(clinicId: string, idempotencyKey: string): string {
+  return createHash('sha256').update(`${clinicId}:${idempotencyKey}`).digest('hex').slice(0, 32);
+}
+
 /**
  * Creates a Bill for a patient in the caller's clinic.
- * Optionally records an initial payment in paise on the server.
- *
- * @param caller - Verified CallerContext (Doctor, Reception, Billing).
- * @param args - { patientId, visitId?, billType, itemDescription, amountPaise, paidNowPaise?, mode? }.
- * @returns { bill, payment? }.
+ * Optionally records an initial payment in paise atomically.
  */
 export async function createBill(caller: CallerContext, args: Record<string, unknown>) {
   requireRole(caller, ['Doctor', 'Reception', 'Billing']);
@@ -41,7 +48,6 @@ export async function createBill(caller: CallerContext, args: Record<string, unk
     throw new Error('ValidationError: Invalid billType.');
   }
 
-  // Verify patient belongs to caller's clinic.
   const pRes = await ddb.send(
     new GetCommand({ TableName: process.env.PATIENT_TABLE!, Key: { id: patientId } })
   );
@@ -53,7 +59,6 @@ export async function createBill(caller: CallerContext, args: Record<string, unk
   const billId = randomUUID();
   const now = new Date().toISOString();
 
-  // Server initializes paidAmountPaise = 0, balancePaise = amountPaise, status = 'Unpaid'.
   const bill = {
     id: billId,
     clinicId: caller.clinicId,
@@ -79,6 +84,7 @@ export async function createBill(caller: CallerContext, args: Record<string, unk
       billId,
       amountPaise: args.paidNowPaise,
       mode: args.mode ?? 'Cash',
+      idempotencyKey: `${billId}-init`,
     });
     payment = res.payment;
     return { bill: res.bill, payment };
@@ -88,11 +94,8 @@ export async function createBill(caller: CallerContext, args: Record<string, unk
 }
 
 /**
- * Records a payment against a Bill and recomputes paidAmountPaise, balancePaise, and status on the server.
- *
- * @param caller - Verified CallerContext (Doctor, Reception, Billing).
- * @param args - { billId, amountPaise, mode }.
- * @returns { bill, payment }.
+ * Atomically records a payment against a Bill using idempotencyKey + TransactWriteCommand.
+ * Retrying with the same idempotencyKey returns the stored receipt without charging twice.
  */
 export async function recordPayment(caller: CallerContext, args: Record<string, unknown>) {
   requireRole(caller, ['Doctor', 'Reception', 'Billing']);
@@ -100,9 +103,24 @@ export async function recordPayment(caller: CallerContext, args: Record<string, 
   const billId = assertNonEmptyString(args.billId, 'billId');
   const amountPaise = assertPositiveInt(args.amountPaise, 'amountPaise');
   const mode = assertNonEmptyString(args.mode, 'mode');
+  const idempotencyKey = assertNonEmptyString(args.idempotencyKey, 'idempotencyKey');
 
   if (!['Cash', 'UPI', 'Card'].includes(mode)) {
     throw new Error('ValidationError: mode must be Cash, UPI, or Card.');
+  }
+
+  const paymentId = deterministicId(caller.clinicId, idempotencyKey);
+
+  // Return stored receipt immediately if this idempotencyKey already succeeded.
+  const existingPay = await ddb.send(
+    new GetCommand({ TableName: process.env.PAYMENT_TABLE!, Key: { id: paymentId } })
+  );
+  if (existingPay.Item) {
+    assertSameClinic(caller, existingPay.Item.clinicId as string);
+    const bRes = await ddb.send(
+      new GetCommand({ TableName: process.env.BILL_TABLE!, Key: { id: existingPay.Item.billId as string } })
+    );
+    return { bill: bRes.Item, payment: existingPay.Item, idempotentReplay: true };
   }
 
   const billRes = await ddb.send(
@@ -118,11 +136,11 @@ export async function recordPayment(caller: CallerContext, args: Record<string, 
   }
 
   const currentBalance = billRes.Item.balancePaise as number;
+  const currentPaid = billRes.Item.paidAmountPaise as number;
   if (amountPaise > currentBalance) {
     throw new Error('ValidationError: Payment exceeds remaining bill balance.');
   }
 
-  const paymentId = randomUUID();
   const now = new Date().toISOString();
   const receiptCode = `RC-${paymentId.slice(0, 6).toUpperCase()}`;
 
@@ -132,6 +150,7 @@ export async function recordPayment(caller: CallerContext, args: Record<string, 
     billId,
     patientId: billRes.Item.patientId,
     receiptCode,
+    idempotencyKey,
     amountPaise,
     mode,
     paidAt: now,
@@ -141,29 +160,52 @@ export async function recordPayment(caller: CallerContext, args: Record<string, 
     updatedAt: now,
   };
 
-  // Server computes new totals and status.
-  const newPaid = (billRes.Item.paidAmountPaise as number) + amountPaise;
+  const newPaid = currentPaid + amountPaise;
   const newBalance = (billRes.Item.amountPaise as number) - newPaid;
   const newStatus = newBalance === 0 ? 'Paid' : newPaid > 0 ? 'Partial' : 'Unpaid';
 
-  const updatedBill = {
-    ...billRes.Item,
-    paidAmountPaise: newPaid,
-    balancePaise: newBalance,
-    status: newStatus,
-    updatedAt: now,
-  };
+  // Atomic DynamoDB transaction: insert payment + update bill balance conditionally.
+  await ddb.send(
+    new TransactWriteCommand({
+      TransactItems: [
+        {
+          Put: {
+            TableName: process.env.PAYMENT_TABLE!,
+            Item: payment,
+            ConditionExpression: 'attribute_not_exists(id)',
+          },
+        },
+        {
+          Update: {
+            TableName: process.env.BILL_TABLE!,
+            Key: { id: billId },
+            UpdateExpression:
+              'SET paidAmountPaise = :np, balancePaise = :nb, #s = :ns, updatedAt = :u',
+            ConditionExpression: 'balancePaise = :cb',
+            ExpressionAttributeNames: { '#s': 'status' },
+            ExpressionAttributeValues: {
+              ':np': newPaid,
+              ':nb': newBalance,
+              ':ns': newStatus,
+              ':u': now,
+              ':cb': currentBalance,
+            },
+          },
+        },
+      ],
+    })
+  );
 
-  await ddb.send(new PutCommand({ TableName: process.env.PAYMENT_TABLE!, Item: payment }));
-  await ddb.send(new PutCommand({ TableName: process.env.BILL_TABLE!, Item: updatedBill }));
   await writeAuditLog(process.env.AUDIT_LOG_TABLE!, caller, 'RECORD_PAYMENT', 'Payment', paymentId);
 
-  return { bill: updatedBill, payment };
+  return {
+    bill: { ...billRes.Item, paidAmountPaise: newPaid, balancePaise: newBalance, status: newStatus, updatedAt: now },
+    payment,
+  };
 }
 
 /**
  * Lists Bills in the caller's clinic (Doctor, Reception, Billing, Assistant).
- * Never includes diagnosis.
  */
 export async function listBills(caller: CallerContext) {
   requireRole(caller, ['Doctor', 'Reception', 'Billing', 'Assistant']);
@@ -195,14 +237,30 @@ export async function listPayments(caller: CallerContext) {
 }
 
 /**
- * Refunds part or all of an existing Payment receipt (integer paise).
- * Enforces that total refunds against a receipt never exceed the original receipt amount,
- * and recomputes the parent Bill's paidAmountPaise, balancePaise, and status on the server.
+ * Refunds part or all of an existing Payment receipt (Doctor-only, integer paise).
+ * Uses idempotencyKey + DynamoDB TransactWriteCommand so retries never refund twice.
  */
 export async function refundPayment(caller: CallerContext, args: Record<string, unknown>) {
-  requireRole(caller, ['Doctor', 'Reception', 'Billing']);
+  // Refunds are strictly Doctor-only.
+  requireRole(caller, ['Doctor']);
+
   const paymentId = assertNonEmptyString(args.paymentId, 'paymentId');
   const amountPaise = assertPositiveInt(args.amountPaise, 'amountPaise');
+  const idempotencyKey = assertNonEmptyString(args.idempotencyKey, 'idempotencyKey');
+
+  const refundId = deterministicId(caller.clinicId, idempotencyKey);
+
+  // Return stored refund immediately if this idempotencyKey already succeeded.
+  const existingRefund = await ddb.send(
+    new GetCommand({ TableName: process.env.PAYMENT_TABLE!, Key: { id: refundId } })
+  );
+  if (existingRefund.Item) {
+    assertSameClinic(caller, existingRefund.Item.clinicId as string);
+    const bRes = await ddb.send(
+      new GetCommand({ TableName: process.env.BILL_TABLE!, Key: { id: existingRefund.Item.billId as string } })
+    );
+    return { refund: existingRefund.Item, bill: bRes.Item, idempotentReplay: true };
+  }
 
   const origRes = await ddb.send(
     new GetCommand({ TableName: process.env.PAYMENT_TABLE!, Key: { id: paymentId } })
@@ -217,7 +275,6 @@ export async function refundPayment(caller: CallerContext, args: Record<string, 
     throw new Error('ValidationError: Cannot refund a refund entry.');
   }
 
-  // Sum prior refunds for this receipt in the same clinic.
   const allPayRes = await ddb.send(
     new QueryCommand({
       TableName: process.env.PAYMENT_TABLE!,
@@ -236,21 +293,22 @@ export async function refundPayment(caller: CallerContext, args: Record<string, 
     throw new Error('ValidationError: Refund cannot exceed remaining receipt amount.');
   }
 
+  const billId = origRes.Item.billId as string;
   const billRes = await ddb.send(
-    new GetCommand({ TableName: process.env.BILL_TABLE!, Key: { id: origRes.Item.billId as string } })
+    new GetCommand({ TableName: process.env.BILL_TABLE!, Key: { id: billId } })
   );
   if (!billRes.Item) {
     throw new Error('NotFound: Parent bill not found.');
   }
 
-  const refundId = randomUUID();
   const now = new Date().toISOString();
   const refundItem = {
     id: refundId,
     clinicId: caller.clinicId,
-    billId: origRes.Item.billId,
+    billId,
     patientId: origRes.Item.patientId,
     receiptCode: `RF-${refundId.slice(0, 6).toUpperCase()}`,
+    idempotencyKey,
     amountPaise: -amountPaise,
     mode: origRes.Item.mode,
     paidAt: now,
@@ -262,28 +320,53 @@ export async function refundPayment(caller: CallerContext, args: Record<string, 
   };
 
   const billTotal = billRes.Item.amountPaise as number;
-  const newPaid = Math.max(0, (billRes.Item.paidAmountPaise as number) - amountPaise);
+  const currentPaid = billRes.Item.paidAmountPaise as number;
+  const newPaid = Math.max(0, currentPaid - amountPaise);
   const newBalance = billTotal - newPaid;
   const newStatus = newBalance === 0 ? 'Paid' : newPaid > 0 ? 'Partial' : 'Unpaid';
 
-  const updatedBill = {
-    ...billRes.Item,
-    paidAmountPaise: newPaid,
-    balancePaise: newBalance,
-    status: newStatus,
-    updatedAt: now,
-  };
+  // Atomic DynamoDB transaction: insert refund + update bill balance conditionally.
+  await ddb.send(
+    new TransactWriteCommand({
+      TransactItems: [
+        {
+          Put: {
+            TableName: process.env.PAYMENT_TABLE!,
+            Item: refundItem,
+            ConditionExpression: 'attribute_not_exists(id)',
+          },
+        },
+        {
+          Update: {
+            TableName: process.env.BILL_TABLE!,
+            Key: { id: billId },
+            UpdateExpression:
+              'SET paidAmountPaise = :np, balancePaise = :nb, #s = :ns, updatedAt = :u',
+            ConditionExpression: 'paidAmountPaise = :cp',
+            ExpressionAttributeNames: { '#s': 'status' },
+            ExpressionAttributeValues: {
+              ':np': newPaid,
+              ':nb': newBalance,
+              ':ns': newStatus,
+              ':u': now,
+              ':cp': currentPaid,
+            },
+          },
+        },
+      ],
+    })
+  );
 
-  await ddb.send(new PutCommand({ TableName: process.env.PAYMENT_TABLE!, Item: refundItem }));
-  await ddb.send(new PutCommand({ TableName: process.env.BILL_TABLE!, Item: updatedBill }));
   await writeAuditLog(process.env.AUDIT_LOG_TABLE!, caller, 'REFUND_PAYMENT', 'Payment', refundId);
 
-  return { refund: refundItem, bill: updatedBill };
+  return {
+    refund: refundItem,
+    bill: { ...billRes.Item, paidAmountPaise: newPaid, balancePaise: newBalance, status: newStatus, updatedAt: now },
+  };
 }
 
 /**
  * Returns a patient's financial ledger (bills, payments, refunds, and server-computed totals in paise).
- * Never includes clinical diagnosis.
  */
 export async function fetchPatientLedger(caller: CallerContext, args: Record<string, unknown>) {
   requireRole(caller, ['Doctor', 'Reception', 'Billing']);
@@ -326,7 +409,7 @@ export async function fetchPatientLedger(caller: CallerContext, args: Record<str
 }
 
 /**
- * Returns clinic GST/UPI/letterhead settings (defaults gstPercent to 0).
+ * Returns clinic GST/UPI/queueOwnershipMode settings (defaults gstPercent to 0).
  */
 export async function getClinicBillingSettings(caller: CallerContext) {
   requireRole(caller, ['Doctor', 'Reception', 'Billing']);
@@ -341,11 +424,12 @@ export async function getClinicBillingSettings(caller: CallerContext) {
     gstin: c.gstin ?? '',
     gstPercent: typeof c.gstPercent === 'number' ? c.gstPercent : 0,
     upiId: c.upiId ?? '',
+    queueOwnershipMode: (c.queueOwnershipMode as string | undefined) ?? 'ReceptionLed',
   };
 }
 
 /**
- * Updates clinic GSTIN, GST %, UPI ID, name, or address (Doctor only).
+ * Updates clinic GSTIN, GST %, and UPI ID (Doctor only).
  */
 export async function updateClinicBillingSettings(caller: CallerContext, args: Record<string, unknown>) {
   requireRole(caller, ['Doctor']);
@@ -357,7 +441,10 @@ export async function updateClinicBillingSettings(caller: CallerContext, args: R
   }
 
   const gstPercent =
-    typeof args.gstPercent === 'number' && Number.isInteger(args.gstPercent) && args.gstPercent >= 0 && args.gstPercent <= 100
+    typeof args.gstPercent === 'number' &&
+    Number.isInteger(args.gstPercent) &&
+    args.gstPercent >= 0 &&
+    args.gstPercent <= 100
       ? args.gstPercent
       : (res.Item.gstPercent ?? 0);
 
@@ -371,6 +458,12 @@ export async function updateClinicBillingSettings(caller: CallerContext, args: R
   };
 
   await ddb.send(new PutCommand({ TableName: process.env.CLINIC_TABLE!, Item: updated }));
-  await writeAuditLog(process.env.AUDIT_LOG_TABLE!, caller, 'UPDATE_CLINIC_SETTINGS', 'Clinic', caller.clinicId);
+  await writeAuditLog(
+    process.env.AUDIT_LOG_TABLE!,
+    caller,
+    'UPDATE_CLINIC_SETTINGS',
+    'Clinic',
+    caller.clinicId
+  );
   return updated;
 }

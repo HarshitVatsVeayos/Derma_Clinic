@@ -65,6 +65,8 @@ flutter:
   assets:
     - amplify_outputs.json
     - design/veayos-logo.png
+    - assets/fonts/NotoSans-Regular.ttf
+    - assets/fonts/NotoSans-Bold.ttf
 
   # To add assets to your application, add an assets section, like this:
   # assets:

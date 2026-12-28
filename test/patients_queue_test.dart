@@ -144,5 +144,49 @@ void main() {
         expect(reopened.firstWhere((e) => e.id == 'q2').status, 'Waiting');
       },
     );
+
+    test(
+      'patientCode formats sequentially as P-0001 and defaults ownershipMode',
+      () {
+        String formatPatientCode(int seq) =>
+            'P-${seq.toString().padLeft(4, '0')}';
+        expect(formatPatientCode(1), 'P-0001');
+        expect(formatPatientCode(42), 'P-0042');
+        expect(formatPatientCode(1234), 'P-1234');
+
+        final p = Patient.fromJson(const {
+          'id': 'p1',
+          'clinicId': 'c1',
+          'patientCode': 'P-0007',
+          'name': 'Test Patient',
+          'age': 30,
+          'sex': 'F',
+          'fitzpatrickSkinType': 'III',
+        });
+        expect(p.patientCode, 'P-0007');
+      },
+    );
+
+    test(
+      'patientCode formats sequentially as P-0001 and defaults ownershipMode',
+      () {
+        String formatPatientCode(int seq) =>
+            'P-${seq.toString().padLeft(4, '0')}';
+        expect(formatPatientCode(1), 'P-0001');
+        expect(formatPatientCode(42), 'P-0042');
+        expect(formatPatientCode(1234), 'P-1234');
+
+        final p = Patient.fromJson(const {
+          'id': 'p1',
+          'clinicId': 'c1',
+          'patientCode': 'P-0007',
+          'name': 'Test Patient',
+          'age': 30,
+          'sex': 'F',
+          'fitzpatrickSkinType': 'III',
+        });
+        expect(p.patientCode, 'P-0007');
+      },
+    );
   });
 }

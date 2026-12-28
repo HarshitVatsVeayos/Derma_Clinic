@@ -5,6 +5,7 @@
 // Security note: Uses integer paise formatting and prints only server-returned data.
 
 import 'dart:typed_data';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
@@ -15,11 +16,28 @@ import '../domain/billing_models.dart';
 class PdfGenerator {
   PdfGenerator._();
 
+  static pw.ThemeData? _cachedTheme;
+
+  /// Loads bundled NotoSans regular and bold fonts so the ₹ symbol renders cleanly.
+  static Future<pw.ThemeData> loadNotoTheme() async {
+    if (_cachedTheme != null) return _cachedTheme!;
+    final regularData = await rootBundle.load(
+      'assets/fonts/NotoSans-Regular.ttf',
+    );
+    final boldData = await rootBundle.load('assets/fonts/NotoSans-Bold.ttf');
+    final regular = pw.Font.ttf(regularData);
+    final bold = pw.Font.ttf(boldData);
+    _cachedTheme = pw.ThemeData.withFont(base: regular, bold: bold);
+    return _cachedTheme!;
+  }
+
   /// Builds a Prescription PDF document from [rx].
   static Future<Uint8List> buildPrescriptionPdf(
-    PrintablePrescription rx,
-  ) async {
-    final doc = pw.Document();
+    PrintablePrescription rx, {
+    pw.ThemeData? theme,
+  }) async {
+    final resolvedTheme = theme ?? await loadNotoTheme();
+    final doc = pw.Document(theme: resolvedTheme);
     doc.addPage(
       pw.Page(
         pageFormat: PdfPageFormat.a4,
@@ -84,7 +102,9 @@ class PdfGenerator {
     required String patientName,
     required String date,
     required List<Bill> bills,
+    pw.ThemeData? theme,
   }) async {
+    final resolvedTheme = theme ?? await loadNotoTheme();
     final totalPaise = bills.fold<int>(0, (s, b) => s + b.amountPaise);
     final paidPaise = bills.fold<int>(0, (s, b) => s + b.paidAmountPaise);
     final duePaise = totalPaise - paidPaise;
@@ -93,7 +113,7 @@ class PdfGenerator {
       clinic.gstPercent,
     );
 
-    final doc = pw.Document();
+    final doc = pw.Document(theme: resolvedTheme);
     doc.addPage(
       pw.Page(
         pageFormat: PdfPageFormat.a4,

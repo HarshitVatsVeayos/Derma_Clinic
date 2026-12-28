@@ -67,7 +67,19 @@ export async function registerPatient(caller: CallerContext, args: Record<string
 
   const patientId = randomUUID();
   const now = new Date().toISOString();
-  const patientCode = `P-${patientId.slice(0, 6).toUpperCase()}`;
+
+  // Atomically increment Clinic.patientSeqCounter to produce sequential P-0001 codes per clinic.
+  const seqRes = await ddb.send(
+    new UpdateCommand({
+      TableName: process.env.CLINIC_TABLE!,
+      Key: { id: caller.clinicId },
+      UpdateExpression: 'ADD patientSeqCounter :one SET updatedAt = :u',
+      ExpressionAttributeValues: { ':one': 1, ':u': now },
+      ReturnValues: 'UPDATED_NEW',
+    })
+  );
+  const seq = Number(seqRes.Attributes?.patientSeqCounter ?? 1);
+  const patientCode = `P-${String(seq).padStart(4, '0')}`;
 
   const patient = {
     id: patientId,
@@ -324,6 +336,15 @@ export async function updateQueueStatus(caller: CallerContext, args: Record<stri
     throw new Error('NotFound: QueueEntry not found.');
   }
   assertSameClinic(caller, existing.Item.clinicId as string);
+
+  // Enforce Clinic.queueOwnershipMode: when DoctorLed, Reception cannot advance/reopen status.
+  const clinicRes = await ddb.send(
+    new GetCommand({ TableName: process.env.CLINIC_TABLE!, Key: { id: caller.clinicId } })
+  );
+  const ownershipMode = (clinicRes.Item?.queueOwnershipMode as string | undefined) ?? 'ReceptionLed';
+  if (ownershipMode === 'DoctorLed' && caller.role === 'Reception') {
+    throw new Error('Forbidden: Clinic is in Doctor-led mode; Reception cannot change queue status.');
+  }
 
   const now = new Date().toISOString();
 

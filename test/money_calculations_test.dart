@@ -4,6 +4,8 @@
 // Used by: `flutter test`.
 // Security note: Uses synthetic test values only; zero floating-point math.
 
+import 'package:derma/features/consultation/domain/consultation_models.dart';
+import 'package:derma/features/records/data/pdf_generator.dart';
 import 'package:derma/features/records/domain/billing_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -89,5 +91,89 @@ void main() {
         isNull,
       );
     });
+
+    test(
+      'ClinicBillingSettings parses queueOwnershipMode defaulting to ReceptionLed',
+      () {
+        final defaultCfg = ClinicBillingSettings.fromJson(const {
+          'clinicId': 'c1',
+          'name': 'Clinic A',
+          'address': 'Addr',
+          'gstin': '',
+          'gstPercent': 0,
+          'upiId': '',
+        });
+        expect(defaultCfg.queueOwnershipMode, 'ReceptionLed');
+
+        final docLedCfg = ClinicBillingSettings.fromJson(const {
+          'clinicId': 'c1',
+          'name': 'Clinic A',
+          'address': 'Addr',
+          'gstin': '',
+          'gstPercent': 0,
+          'upiId': '',
+          'queueOwnershipMode': 'DoctorLed',
+        });
+        expect(docLedCfg.queueOwnershipMode, 'DoctorLed');
+      },
+    );
+
+    test(
+      'PdfGenerator bundles NotoSans and renders ₹ in Prescription & Invoice PDFs',
+      () async {
+        TestWidgetsFlutterBinding.ensureInitialized();
+        const clinic = ClinicBillingSettings(
+          clinicId: 'c1',
+          name: 'VEAYOS Demo Clinic',
+          address: 'Bengaluru',
+          gstin: '',
+          gstPercent: 0,
+          upiId: 'demo@upi',
+        );
+        const bill = Bill(
+          id: 'b1',
+          patientId: 'p1',
+          billType: 'Consultation',
+          itemDescription: 'Consult ₹500',
+          amountPaise: 50000,
+          paidAmountPaise: 50000,
+          balancePaise: 0,
+          status: 'Paid',
+        );
+        final invoiceBytes = await PdfGenerator.buildInvoicePdf(
+          clinic: clinic,
+          patientName: 'Test Patient',
+          date: '2026-12-28',
+          bills: const [bill],
+        );
+        expect(invoiceBytes.length, greaterThan(1000));
+        expect(String.fromCharCodes(invoiceBytes.take(4)), '%PDF');
+
+        const rx = PrintablePrescription(
+          visitId: 'v1',
+          clinicName: 'VEAYOS Demo Clinic',
+          clinicAddress: 'Bengaluru',
+          doctorName: 'Dr. A',
+          doctorQualification: 'MD',
+          doctorRegistrationNo: 'REG1',
+          patientName: 'Test Patient',
+          patientAge: 28,
+          patientSex: 'F',
+          patientAllergies: 'None',
+          visitDate: '2026-12-28',
+          diagnosis: 'Acne',
+          medicines: [
+            RxMedicine(
+              medicine: 'Adapalene 0.1%',
+              doseAndDuration: 'Nightly x 4w',
+            ),
+          ],
+          followUpDate: '2027-01-28',
+        );
+        final rxBytes = await PdfGenerator.buildPrescriptionPdf(rx);
+        expect(rxBytes.length, greaterThan(1000));
+        expect(String.fromCharCodes(rxBytes.take(4)), '%PDF');
+      },
+    );
   });
 }
