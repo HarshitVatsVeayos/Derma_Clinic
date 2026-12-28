@@ -34,6 +34,7 @@ const schema = a
         queueOwnershipMode: a.string(),
         adultDefaultAtlasMode: a.string(),
         childDefaultAtlasMode: a.string(),
+        activeLetterheadTemplateId: a.string(),
         language: a.string(),
         plan: a.string(),
       })
@@ -133,6 +134,8 @@ const schema = a
         registrationNumberSnapshot: a.string(),
         clinicAddressSnapshot: a.string(),
         clinicContactPhoneSnapshot: a.string(),
+        printWithoutPhotosS3Key: a.string(),
+        printWithPhotosS3Key: a.string(),
         isArchived: a.boolean().required(),
       })
       .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
@@ -238,6 +241,30 @@ const schema = a
         targetType: a.string().required(),
         targetId: a.string().required(),
         occurredAt: a.string().required(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    LetterheadTemplate: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        version: a.integer().required(),
+        status: a.string().required(),
+        s3Key: a.string().required(),
+        layoutSpec: a.json().required(),
+        approvedAt: a.string(),
+      })
+      .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
+
+    MessageLog: a
+      .model({
+        id: a.id().required(),
+        clinicId: a.string().required(),
+        patientId: a.string().required(),
+        visitId: a.string().required(),
+        channel: a.string().required(),
+        status: a.string().required(),
+        expiresAt: a.string().required(),
       })
       .secondaryIndexes((index) => [index('clinicId').name('byClinic')]),
 
@@ -677,6 +704,59 @@ const schema = a
       .returns(a.json())
       .authorization((allow) => [allow.authenticated()])
       .handler(a.handler.function(photoPresign)),
+
+    requestLetterheadUploadUrl: a
+      .mutation()
+      .arguments({
+        contentType: a.string().required(),
+        fileSizeBytes: a.integer().required(),
+      })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(apiHandler)),
+
+    fetchLetterheadTemplates: a
+      .query()
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(apiHandler)),
+
+    updateLetterheadLayout: a
+      .mutation()
+      .arguments({
+        templateId: a.string().required(),
+        layoutSpec: a.json().required(),
+      })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(apiHandler)),
+
+    approveLetterheadTemplate: a
+      .mutation()
+      .arguments({ templateId: a.string().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(apiHandler)),
+
+    getPrintPdfUrl: a
+      .mutation()
+      .arguments({
+        visitId: a.string().required(),
+        variant: a.string().required(),
+      })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(apiHandler)),
+
+    sendPatientRxLink: a
+      .mutation()
+      .arguments({
+        visitId: a.string().required(),
+        channel: a.string().required(),
+      })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(apiHandler)),
   })
   // Restrict raw model access so no client can bypass server-side Lambdas
   // (no Cognito user is ever assigned to __InternalServerOnly__).

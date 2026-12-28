@@ -10,6 +10,7 @@ import '../../features/auth/domain/auth_user.dart';
 import '../../features/auth/presentation/auth_controller.dart';
 import '../../features/auth/presentation/login_page.dart';
 import '../../features/consultation/presentation/consultation_page.dart';
+import '../../features/letterhead/presentation/letterhead_page.dart';
 import '../../features/patients/presentation/patient_profile_page.dart';
 import '../../features/patients/presentation/patients_page.dart';
 import '../../features/photos/presentation/photos_page.dart';
@@ -39,6 +40,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       final role = authState.user?.role;
       final loc = state.matchedLocation;
       if (loc == '/consultation' && role != StaffRole.doctor) return '/queue';
+      if (loc == '/my-settings/letterhead' && role != StaffRole.doctor) {
+        return '/queue';
+      }
       if (loc == '/photos' &&
           role != StaffRole.doctor &&
           role != StaffRole.assistant) {
@@ -79,6 +83,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(path: '/photos', builder: (_, __) => const PhotosPage()),
           GoRoute(path: '/records', builder: (_, __) => const RecordsPage()),
+          GoRoute(
+            path: '/my-settings/letterhead',
+            builder: (_, __) => const LetterheadPage(),
+          ),
           GoRoute(
             path: '/print-rx',
             builder: (_, state) => PrintRxPage(

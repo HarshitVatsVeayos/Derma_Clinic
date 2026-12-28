@@ -38,6 +38,13 @@ import {
   getPrintablePrescription,
 } from './clinical_queries';
 import {
+  approveLetterheadTemplate,
+  listLetterheadTemplates,
+  requestLetterheadUploadUrl,
+  updateLetterheadLayout,
+} from './letterhead';
+import { getPrintPdfUrl, sendPatientRxLink } from './printing';
+import {
   listBillingPatients,
   listPatients,
   recordConsent,
@@ -150,6 +157,20 @@ export const handler = async (event: AppSyncEvent) => {
       return getClinicBillingSettings(caller);
     case 'updateClinicBillingSettings':
       return updateClinicBillingSettings(caller, args);
+
+    // Letterhead, Printing & 7-day Stub Links
+    case 'requestLetterheadUploadUrl':
+      return requestLetterheadUploadUrl(caller, args);
+    case 'fetchLetterheadTemplates':
+      return listLetterheadTemplates(caller);
+    case 'updateLetterheadLayout':
+      return updateLetterheadLayout(caller, args);
+    case 'approveLetterheadTemplate':
+      return approveLetterheadTemplate(caller, args);
+    case 'getPrintPdfUrl':
+      return getPrintPdfUrl(caller, args);
+    case 'sendPatientRxLink':
+      return sendPatientRxLink(caller, args);
 
     default:
       throw new Error(`Unsupported operation: ${fieldName}`);

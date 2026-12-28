@@ -499,6 +499,108 @@ async function runTests() {
   );
   console.log('PASS [verified]: Clinic adult/child atlas defaults & 7-mode LesionPin validation verified');
 
+  // Test 14: Letterhead upload/approval (Doctor-only), separated S3 print prefixes, Billing denied, 7-day stub link.
+  await expectRejected('Reception calling requestLetterheadUploadUrl', () =>
+    rawGraphQL(
+      gqlUrl,
+      recAToken,
+      `mutation { requestLetterheadUploadUrl(contentType: "image/png", fileSizeBytes: 2048) }`
+    )
+  );
+  await expectRejected('Billing calling fetchLetterheadTemplates', () =>
+    rawGraphQL(gqlUrl, bilAToken, `query { fetchLetterheadTemplates }`)
+  );
+  const lhReq = await rawGraphQL(
+    gqlUrl,
+    docAToken,
+    `mutation { requestLetterheadUploadUrl(contentType: "image/png", fileSizeBytes: 2048) }`
+  );
+  const lhData = JSON.parse(lhReq.body.data!.requestLetterheadUploadUrl as string) as {
+    template: { id: string; status: string; s3Key: string };
+    uploadUrl: string;
+  };
+  assert.equal(lhData.template.status, 'awaiting_approval');
+  assert.ok(lhData.template.s3Key.includes('/letterheads/'));
+
+  const lhApp = await rawGraphQL(
+    gqlUrl,
+    docAToken,
+    `mutation ($tid: String!) { approveLetterheadTemplate(templateId: $tid) }`,
+    { tid: lhData.template.id }
+  );
+  const lhAppData = JSON.parse(lhApp.body.data!.approveLetterheadTemplate as string) as { status: string };
+  assert.equal(lhAppData.status, 'approved');
+
+  // Separated S3 print prefixes + Billing & Reception restrictions.
+  await expectRejected('Billing calling getPrintPdfUrl(withoutPhotos)', () =>
+    rawGraphQL(gqlUrl, bilAToken, `mutation ($vid: String!) { getPrintPdfUrl(visitId: $vid, variant: "withoutPhotos") }`, {
+      vid: v1.id,
+    })
+  );
+  await expectRejected('Reception calling getPrintPdfUrl(withPhotos)', () =>
+    rawGraphQL(gqlUrl, recAToken, `mutation ($vid: String!) { getPrintPdfUrl(visitId: $vid, variant: "withPhotos") }`, {
+      vid: v1.id,
+    })
+  );
+  const pPlain = await rawGraphQL(
+    gqlUrl,
+    recAToken,
+    `mutation ($vid: String!) { getPrintPdfUrl(visitId: $vid, variant: "withoutPhotos") }`,
+    { vid: v1.id }
+  );
+  const pPlainData = JSON.parse(pPlain.body.data!.getPrintPdfUrl as string) as { s3Key: string };
+  assert.ok(pPlainData.s3Key.includes('/prints/'), 'withoutPhotos must use prints/ prefix');
+
+  const pClin = await rawGraphQL(
+    gqlUrl,
+    docAToken,
+    `mutation ($vid: String!) { getPrintPdfUrl(visitId: $vid, variant: "withPhotos") }`,
+    { vid: v1.id }
+  );
+  const pClinData = JSON.parse(pClin.body.data!.getPrintPdfUrl as string) as { s3Key: string };
+  assert.ok(pClinData.s3Key.includes('/prints_clinical/'), 'withPhotos must use prints_clinical/ prefix');
+
+  await expectRejected('Billing calling sendPatientRxLink', () =>
+    rawGraphQL(gqlUrl, bilAToken, `mutation ($vid: String!) { sendPatientRxLink(visitId: $vid, channel: "WhatsApp") }`, {
+      vid: v1.id,
+    })
+  );
+  // Patient with phone receives 7-day stub link strictly for prints/ (never prints_clinical/).
+  const phonePatRes = await rawGraphQL(
+    gqlUrl,
+    docAToken,
+    `mutation { registerPatient(name: "Phone Rx Test", age: 32, phone: "9876543210", sex: "F", fitzpatrickSkinType: "III") }`
+  );
+  const phonePat = (JSON.parse(phonePatRes.body.data!.registerPatient as string) as { patient: { id: string } }).patient;
+  const pvStart = await rawGraphQL(
+    gqlUrl,
+    docAToken,
+    `mutation ($pid: String!) { startVisit(patientId: $pid, chiefComplaint: "Acne") }`,
+    { pid: phonePat.id }
+  );
+  const pv = JSON.parse(pvStart.body.data!.startVisit as string) as { id: string };
+  await rawGraphQL(
+    gqlUrl,
+    docAToken,
+    `mutation ($vid: String!) { finaliseVisit(visitId: $vid, diagnosis: "Acne", noMedicines: true, noFollowUp: true) }`,
+    { vid: pv.id }
+  );
+  const linkRes = await rawGraphQL(
+    gqlUrl,
+    recAToken,
+    `mutation ($vid: String!) { sendPatientRxLink(visitId: $vid, channel: "WhatsApp") }`,
+    { vid: pv.id }
+  );
+  const linkData = JSON.parse(linkRes.body.data!.sendPatientRxLink as string) as {
+    s3KeyPrefix: string;
+    expiresInSeconds: number;
+    messageLog: { status: string };
+  };
+  assert.equal(linkData.s3KeyPrefix, 'prints/');
+  assert.equal(linkData.expiresInSeconds, 604800);
+  assert.equal(linkData.messageLog.status, 'sent');
+  console.log('PASS [verified]: Letterhead versioning/approval, separated S3 print prefixes, Billing denial & 7-day stub link verified');
+
   console.log('All negative security tests passed.');
 }
 

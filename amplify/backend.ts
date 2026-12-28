@@ -114,6 +114,12 @@ backend.apiHandler.addEnvironment('CONSENT_TABLE', tables.Consent.tableName);
 backend.apiHandler.addEnvironment('BILL_TABLE', tables.Bill.tableName);
 backend.apiHandler.addEnvironment('PAYMENT_TABLE', tables.Payment.tableName);
 backend.apiHandler.addEnvironment('AUDIT_LOG_TABLE', tables.AuditLog.tableName);
+backend.apiHandler.addEnvironment('LETTERHEAD_TABLE', tables.LetterheadTemplate.tableName);
+backend.apiHandler.addEnvironment('MESSAGE_LOG_TABLE', tables.MessageLog.tableName);
+backend.apiHandler.addEnvironment('PHOTO_BUCKET', photoBucket.bucketName);
+
+photoBucket.grantPut(apiLambda);
+photoBucket.grantRead(apiLambda);
 
 apiLambda.addToRolePolicy(
   new iam.PolicyStatement({

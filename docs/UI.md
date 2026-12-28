@@ -111,3 +111,17 @@ Every animation checks `MediaQuery.disableAnimationsOf(context)` (and uses `Dura
 | **Section jump scroll** | `280ms` | `Curves.easeInOut` | `Scrollable.ensureVisible` |
 | **Shimmer sweep** (`ShimmerBox`) | `1200ms` | `Curves.linear` | Repeating left-to-right highlight sweep (disabled -> static fill under reduced motion) |
 | **Snackbar entrance** | `200ms` | `Curves.easeOut` | Floating slide/fade |
+
+
+
+
+
+
+
+
+
+<!-- Here are the seeded test accounts for Clinic A (password is Veayos#Staff2026! unless you changed it during seeding):
+
+Doctor: doctor.a@veayos.test / Veayos#Staff2026!
+Reception: reception.a@veayos.test / Veayos#Staff2026!
+Billing: billing.a@veayos.test / Veayos#Staff2026! -->

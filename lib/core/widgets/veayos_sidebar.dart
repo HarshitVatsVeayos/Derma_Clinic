@@ -173,6 +173,27 @@ class VeayosSidebar extends StatelessWidget {
                       ),
                       onTap: () => onNavigate('/records'),
                     ),
+                    ListTile(
+                      dense: true,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      leading: Icon(
+                        Icons.article_outlined,
+                        size: 18,
+                        color: text,
+                      ),
+                      title: Text(
+                        'Letterhead & A4',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: text,
+                        ),
+                      ),
+                      onTap: () => onNavigate('/my-settings/letterhead'),
+                    ),
                   ],
                 ),
               ),
