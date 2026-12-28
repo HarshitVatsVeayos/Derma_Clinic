@@ -1,7 +1,7 @@
 // File: lib/features/consultation/presentation/cards/consultation_billing_card.dart
 // Purpose: Card 3 of the single-page consultation — Treatment Plan & Billing,
-// carried-forward unpaid balances from prior visits, per-visit payment entry
-// keeping the SAME idempotencyKey until server confirmation, and Doctor-only refunds.
+// carried-forward unpaid balances from prior visits, and per-bill payment entry
+// keeping each bill's idempotencyKey until server confirmation.
 // Used by: consultation_page.dart.
 // Security note: Autosave never writes a payment; payments only run on explicit button tap.
 
@@ -19,7 +19,7 @@ final consultationLedgerProvider = FutureProvider.family<PatientLedger, String>(
   },
 );
 
-/// Card 3: Treatment plan, carried-forward balance, and idempotent payment entry.
+/// Card 3: Treatment plan, carried-forward balance, and per-bill payment rows.
 class ConsultationBillingCard extends ConsumerStatefulWidget {
   const ConsultationBillingCard({
     super.key,
@@ -37,29 +37,15 @@ class ConsultationBillingCard extends ConsumerStatefulWidget {
 
 class _ConsultationBillingCardState
     extends ConsumerState<ConsultationBillingCard> {
-  static final _rng = Random.secure();
-
   final _descCtrl = TextEditingController(text: 'Consultation fee');
   final _amountCtrl = TextEditingController(text: '500');
-  final _payCtrl = TextEditingController();
   String _billType = 'Consultation';
-  String _mode = 'Cash';
   bool _busy = false;
-
-  // Kept constant across double-taps & retries until the server confirms!
-  late String _pendingBillPayKey = _newKey('pay');
-
-  static String _newKey(String prefix) {
-    final ts = DateTime.now().microsecondsSinceEpoch;
-    final r = _rng.nextInt(1 << 30).toRadixString(36);
-    return '$prefix-$ts-$r';
-  }
 
   @override
   void dispose() {
     _descCtrl.dispose();
     _amountCtrl.dispose();
-    _payCtrl.dispose();
     super.dispose();
   }
 
@@ -89,35 +75,6 @@ class _ConsultationBillingCardState
     }
   }
 
-  Future<void> _recordPayment(Bill bill) async {
-    final rupees = int.tryParse(_payCtrl.text.trim()) ?? 0;
-    if (rupees <= 0) {
-      _msg('Enter payment rupees > 0.');
-      return;
-    }
-    setState(() => _busy = true);
-    try {
-      // Reuse _pendingBillPayKey across retries until server confirms.
-      await ref
-          .read(billingRepositoryProvider)
-          .recordPayment(
-            billId: bill.id,
-            amountPaise: rupees * 100,
-            mode: _mode,
-            idempotencyKey: _pendingBillPayKey,
-          );
-      // Only rotate key AFTER server confirms!
-      _pendingBillPayKey = _newKey('pay');
-      _payCtrl.clear();
-      ref.invalidate(consultationLedgerProvider(widget.patientId));
-      _msg('Payment recorded.');
-    } catch (e) {
-      _msg(e.toString().replaceFirst('Exception: ', ''));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
   void _msg(String text) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
@@ -130,9 +87,11 @@ class _ConsultationBillingCardState
         .valueOrNull;
     final bills = ledger?.bills ?? const <Bill>[];
     final carriedForwardPaise = bills
-        .where((b) => b.balancePaise > 0)
+        .where((b) => b.balancePaise > 0 && b.visitId != widget.visitId)
         .fold<int>(0, (sum, b) => sum + b.balancePaise);
-    final hasTick = bills.isNotEmpty;
+    // Section tick reflects THIS visit's bills only, never carried-forward balances.
+    final hasThisVisitTick =
+        widget.visitId != null && bills.any((b) => b.visitId == widget.visitId);
 
     return Card(
       child: Padding(
@@ -149,16 +108,16 @@ class _ConsultationBillingCardState
                   ),
                 ),
                 const Spacer(),
-                if (hasTick)
-                  const Icon(
+                if (hasThisVisitTick)
+                  Icon(
                     Icons.check_circle,
-                    color: VeayosColors.brandTeal,
+                    color: VeayosColors.accentText(context),
                     size: 20,
                   ),
               ],
             ),
             const SizedBox(height: 8),
-            if (carriedForwardPaise > 0)
+            if (carriedForwardPaise > 0) ...[
               Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 10,
@@ -176,7 +135,8 @@ class _ConsultationBillingCardState
                   ),
                 ),
               ),
-            const SizedBox(height: 10),
+              const SizedBox(height: 10),
+            ],
             SingleLineFieldRow(
               items: [
                 LineFieldItem(
@@ -219,56 +179,144 @@ class _ConsultationBillingCardState
             ),
             if (bills.isNotEmpty) ...[
               const Divider(height: 20),
-              SingleLineFieldRow(
-                items: [
-                  LineFieldItem(
-                    minWidth: 130,
-                    child: TextField(
-                      controller: _payCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'Pay now ₹'),
-                    ),
-                  ),
-                  LineFieldItem(
-                    minWidth: 130,
-                    child: DropdownButtonFormField<String>(
-                      value: _mode,
-                      isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'Mode'),
-                      items: ['Cash', 'UPI', 'Card']
-                          .map(
-                            (m) => DropdownMenuItem(value: m, child: Text(m)),
-                          )
-                          .toList(),
-                      onChanged: (v) => setState(() => _mode = v ?? 'Cash'),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
               ...bills
                   .take(5)
                   .map(
-                    (b) => ListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(
-                        '${b.billType}: ${b.itemDescription} (${b.status})',
-                      ),
-                      subtitle: Text(
-                        'Total ${formatPaise(b.amountPaise)} • Paid ${formatPaise(b.paidAmountPaise)} • Due ${formatPaise(b.balancePaise)}',
-                      ),
-                      trailing: b.balancePaise > 0
-                          ? OutlinedButton(
-                              onPressed: _busy ? null : () => _recordPayment(b),
-                              child: const Text('Record payment'),
-                            )
-                          : null,
+                    (b) => _UnpaidBillRow(
+                      key: ValueKey('bill-row-${b.id}'),
+                      bill: b,
+                      patientId: widget.patientId,
+                      onNotify: _msg,
                     ),
                   ),
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _UnpaidBillRow extends ConsumerStatefulWidget {
+  const _UnpaidBillRow({
+    super.key,
+    required this.bill,
+    required this.patientId,
+    required this.onNotify,
+  });
+
+  final Bill bill;
+  final String patientId;
+  final ValueChanged<String> onNotify;
+
+  @override
+  ConsumerState<_UnpaidBillRow> createState() => _UnpaidBillRowState();
+}
+
+class _UnpaidBillRowState extends ConsumerState<_UnpaidBillRow> {
+  static final _rng = Random.secure();
+  late final TextEditingController _payCtrl = TextEditingController(
+    text: (widget.bill.balancePaise ~/ 100).toString(),
+  );
+  String _mode = 'Cash';
+  bool _busy = false;
+  late String _idempotencyKey = _newKey();
+
+  static String _newKey() {
+    final ts = DateTime.now().microsecondsSinceEpoch;
+    final r = _rng.nextInt(1 << 30).toRadixString(36);
+    return 'pay-$ts-$r';
+  }
+
+  @override
+  void dispose() {
+    _payCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pay() async {
+    final rupees = int.tryParse(_payCtrl.text.trim()) ?? 0;
+    if (rupees <= 0) {
+      widget.onNotify('Enter payment rupees > 0.');
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await ref
+          .read(billingRepositoryProvider)
+          .recordPayment(
+            billId: widget.bill.id,
+            amountPaise: rupees * 100,
+            mode: _mode,
+            idempotencyKey: _idempotencyKey,
+          );
+      _idempotencyKey = _newKey();
+      ref.invalidate(consultationLedgerProvider(widget.patientId));
+      widget.onNotify('Payment recorded.');
+    } catch (e) {
+      widget.onNotify(e.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final b = widget.bill;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${b.billType}: ${b.itemDescription} (${b.status})',
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+          Text(
+            'Total ${formatPaise(b.amountPaise)} • Paid ${formatPaise(b.paidAmountPaise)} • Due ${formatPaise(b.balancePaise)}',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          if (b.balancePaise > 0) ...[
+            const SizedBox(height: 6),
+            SingleLineFieldRow(
+              items: [
+                LineFieldItem(
+                  minWidth: 110,
+                  child: TextField(
+                    controller: _payCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Pay ₹',
+                      isDense: true,
+                    ),
+                  ),
+                ),
+                LineFieldItem(
+                  minWidth: 130,
+                  child: DropdownButtonFormField<String>(
+                    value: _mode,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Mode',
+                      isDense: true,
+                    ),
+                    items: ['Cash', 'UPI', 'Card']
+                        .map((m) => DropdownMenuItem(value: m, child: Text(m)))
+                        .toList(),
+                    onChanged: (v) => setState(() => _mode = v ?? 'Cash'),
+                  ),
+                ),
+                LineFieldItem(
+                  minWidth: 160,
+                  child: OutlinedButton(
+                    onPressed: _busy ? null : _pay,
+                    child: Text(_busy ? 'Saving...' : 'Record payment'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
       ),
     );
   }

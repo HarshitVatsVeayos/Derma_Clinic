@@ -411,6 +411,44 @@ async function runTests() {
   assert.equal(rx2.diagnosis, 'Atopic Eczema');
   console.log('PASS [verified]: v2+ amendment, pin copy, single open draft, timeline dedup, and latest-Finalised print verified');
 
+  // Test 12: Concurrent queue check-ins assign strictly unique, sorted tokenNumbers & enrich patientName/patientCode.
+  const concPatients = await Promise.all(
+    ['Conc A', 'Conc B', 'Conc C'].map(async (n) => {
+      const r = await rawGraphQL(
+        gqlUrl,
+        docAToken,
+        `mutation ($n: String!) { registerPatient(name: $n, age: 29, sex: "F", fitzpatrickSkinType: "III") }`,
+        { n }
+      );
+      return (JSON.parse(r.body.data!.registerPatient as string) as { patient: { id: string } }).patient.id;
+    })
+  );
+  const concQueueRes = await Promise.all(
+    concPatients.map((pid) =>
+      rawGraphQL(
+        gqlUrl,
+        recAToken,
+        `mutation ($pid: String!) { addToQueue(patientId: $pid, visitTime: "12:00") }`,
+        { pid }
+      )
+    )
+  );
+  const concTokens = concQueueRes.map(
+    (r) => (JSON.parse(r.body.data!.addToQueue as string) as { tokenNumber: number }).tokenNumber
+  );
+  assert.equal(new Set(concTokens).size, 3, 'Concurrent check-ins must never produce duplicate tokenNumbers');
+
+  const qListRes = await rawGraphQL(gqlUrl, recAToken, `query { fetchQueue(limit: 50) }`);
+  const qList = (JSON.parse(qListRes.body.data!.fetchQueue as string) as {
+    items: Array<{ tokenNumber: number; patientName: string; patientCode: string; allergies?: string }>;
+  }).items;
+  assert.ok(qList.some((q) => q.patientName === 'Conc A' && q.patientCode.startsWith('P-')));
+  assert.equal(qList[0].allergies, undefined, 'Queue list must not expose clinical fields');
+  for (let i = 1; i < qList.length; i++) {
+    assert.ok(qList[i].tokenNumber >= qList[i - 1].tokenNumber, 'Queue must be sorted by tokenNumber');
+  }
+  console.log(`PASS [verified]: Concurrent queue check-in tokens [${concTokens.join(', ')}] unique & sorted`);
+
   console.log('All negative security tests passed.');
 }
 

@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../features/auth/domain/auth_user.dart';
 import '../../features/auth/presentation/auth_controller.dart';
+import '../../features/records/presentation/records_page.dart';
 import '../network/connectivity_provider.dart';
 import '../theme/app_theme.dart';
 import 'shimmer_loader.dart';
@@ -229,6 +230,14 @@ class VeayosShell extends ConsumerWidget {
         ? destinationsForRole(user.role)
         : <NavDestination>[];
     final wide = MediaQuery.sizeOf(context).width >= 900;
+    final canReadClinic =
+        user != null &&
+        (user.role == StaffRole.doctor ||
+            user.role == StaffRole.reception ||
+            user.role == StaffRole.billing);
+    final clinicName = canReadClinic
+        ? (ref.watch(clinicSettingsProvider).valueOrNull?.name ?? '')
+        : '';
 
     return Scaffold(
       // On narrow screens, provide a clean AppBar for the hamburger drawer trigger.
@@ -259,6 +268,7 @@ class VeayosShell extends ConsumerWidget {
           : Drawer(
               child: VeayosSidebar(
                 user: user,
+                clinicName: clinicName,
                 items: items,
                 currentRoute: currentRoute,
                 themeMode: themeMode,
@@ -285,6 +295,7 @@ class VeayosShell extends ConsumerWidget {
                     width: 244,
                     child: VeayosSidebar(
                       user: user,
+                      clinicName: clinicName,
                       items: items,
                       currentRoute: currentRoute,
                       themeMode: themeMode,

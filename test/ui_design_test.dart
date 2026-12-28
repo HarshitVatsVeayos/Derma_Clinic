@@ -155,41 +155,44 @@ void main() {
       },
     );
 
-    testWidgets('Selected sidebar item renders bright blue pill in Light Mode', (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: buildVeayosTheme(Brightness.light),
-          home: Scaffold(
-            body: SizedBox(
-              width: 250,
-              child: VeayosSidebar(
-                user: const AuthUser(
-                  sub: 'u1',
-                  email: 'doc@veayos.test',
-                  clinicId: 'c1',
-                  role: StaffRole.doctor,
+    testWidgets(
+      'Selected sidebar item renders bright blue pill in Light Mode',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildVeayosTheme(Brightness.light),
+            home: Scaffold(
+              body: SizedBox(
+                width: 250,
+                child: VeayosSidebar(
+                  user: const AuthUser(
+                    sub: 'u1',
+                    email: 'doc@veayos.test',
+                    clinicId: 'c1',
+                    role: StaffRole.doctor,
+                  ),
+                  items: destinationsForRole(StaffRole.doctor),
+                  currentRoute: '/consultation',
+                  themeMode: ThemeMode.light,
+                  onToggleTheme: () {},
+                  onNavigate: (_) {},
+                  onSignOut: () {},
                 ),
-                items: destinationsForRole(StaffRole.doctor),
-                currentRoute: '/consultation',
-                themeMode: ThemeMode.light,
-                onToggleTheme: () {},
-                onNavigate: (_) {},
-                onSignOut: () {},
               ),
             ),
           ),
-        ),
-      );
-      final selectedMaterial = tester.widget<Material>(
-        find.ancestor(
-          of: find.text('Consultation'),
-          matching: find.byWidgetPredicate(
-            (w) => w is Material && w.color == VeayosColors.headerBlue,
+        );
+        final selectedMaterial = tester.widget<Material>(
+          find.ancestor(
+            of: find.text('Consultation'),
+            matching: find.byWidgetPredicate(
+              (w) => w is Material && w.color == VeayosColors.headerBlue,
+            ),
           ),
-        ),
-      );
-      expect(selectedMaterial.color, VeayosColors.headerBlue);
-    });
+        );
+        expect(selectedMaterial.color, VeayosColors.headerBlue);
+      },
+    );
 
     testWidgets('ShimmerList and AnimatedPageEntry respect disableAnimations', (
       tester,

@@ -83,21 +83,12 @@ class ConsultationSummaryCard extends StatelessWidget {
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 10,
-              runSpacing: 8,
-              children: [
-                if (!isFinalised)
-                  ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: VeayosColors.brandTeal,
-                    ),
-                    onPressed: busy ? null : onFinalise,
-                    icon: const Icon(Icons.verified_outlined),
-                    label: const Text('Review and finalise'),
-                  ),
-                if (isFinalised && v != null) ...[
+            if (isFinalised && v != null) ...[
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 10,
+                runSpacing: 8,
+                children: [
                   ElevatedButton.icon(
                     onPressed: () => context.go('/print-rx?visitId=${v.id}'),
                     icon: const Icon(Icons.print_outlined),
@@ -109,8 +100,8 @@ class ConsultationSummaryCard extends StatelessWidget {
                     label: Text('Create v${v.version + 1} amendment'),
                   ),
                 ],
-              ],
-            ),
+              ),
+            ],
           ],
         ),
       ),

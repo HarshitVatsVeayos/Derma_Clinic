@@ -14,6 +14,7 @@ class VeayosSidebar extends StatelessWidget {
   const VeayosSidebar({
     super.key,
     required this.user,
+    this.clinicName = '',
     required this.items,
     required this.currentRoute,
     required this.themeMode,
@@ -23,6 +24,7 @@ class VeayosSidebar extends StatelessWidget {
   });
 
   final AuthUser? user;
+  final String clinicName;
   final List<NavDestination> items;
   final String currentRoute;
   final ThemeMode themeMode;
@@ -185,11 +187,13 @@ class VeayosSidebar extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    user?.role.label ?? 'Clinic Staff',
+                    user?.readableName ?? 'Clinic Staff',
                     style: TextStyle(fontWeight: FontWeight.w800, color: text),
                   ),
                   Text(
-                    user?.clinicId ?? '',
+                    user != null
+                        ? '${user!.role.label} • ${clinicName.isNotEmpty ? clinicName : 'VEAYOS Clinic'}'
+                        : '',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(color: muted, fontSize: 11),

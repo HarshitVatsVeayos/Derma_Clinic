@@ -222,11 +222,11 @@ class RxMedicine {
   const RxMedicine({
     required this.medicine,
     this.doseAndDuration = '',
-    this.doseAmount = '1',
-    this.doseUnit = 'Application',
-    this.timesPerDay = '2',
-    this.timing = 'After food / Night',
-    this.durationDays = '14',
+    this.doseAmount = '',
+    this.doseUnit = '',
+    this.timesPerDay = '',
+    this.timing = '',
+    this.durationDays = '',
     this.additionalDirections = '',
   });
 
@@ -290,11 +290,11 @@ class RxMedicine {
     return RxMedicine(
       medicine: (json['medicine'] ?? json['m'] ?? '').toString(),
       doseAndDuration: (json['doseAndDuration'] ?? json['h'] ?? '').toString(),
-      doseAmount: (json['doseAmount'] ?? '1').toString(),
-      doseUnit: (json['doseUnit'] ?? 'Application').toString(),
-      timesPerDay: (json['timesPerDay'] ?? '2').toString(),
-      timing: (json['timing'] ?? 'Night').toString(),
-      durationDays: (json['durationDays'] ?? '14').toString(),
+      doseAmount: (json['doseAmount'] ?? '').toString(),
+      doseUnit: (json['doseUnit'] ?? '').toString(),
+      timesPerDay: (json['timesPerDay'] ?? '').toString(),
+      timing: (json['timing'] ?? '').toString(),
+      durationDays: (json['durationDays'] ?? '').toString(),
       additionalDirections: (json['additionalDirections'] ?? '').toString(),
     );
   }

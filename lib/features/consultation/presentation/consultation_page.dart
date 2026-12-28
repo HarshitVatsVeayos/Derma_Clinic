@@ -342,12 +342,32 @@ class _ConsultationPageState extends ConsumerState<ConsultationPage> {
         final historicalPins =
             ref.watch(patientLesionsProvider(patient.id)).valueOrNull ??
             const <LesionPin>[];
+        final photos =
+            ref.watch(visitPhotosProvider(patient.id)).valueOrNull ?? const [];
+        final hasVisitPhotos =
+            draft.visit != null &&
+            photos.any((p) => p.visitId == draft.visit!.id);
+        final ledger = ref
+            .watch(consultationLedgerProvider(patient.id))
+            .valueOrNull;
+        final hasVisitBill =
+            draft.visit != null &&
+            (ledger?.bills ?? const []).any(
+              (b) => b.visitId == draft.visit!.id,
+            );
         final locked = draft.visit?.isFinalised == true;
 
         return AnimatedPageEntry(
           child: Column(
             children: [
-              _buildStickyHeader(context, patients, patient, draft),
+              _buildStickyHeader(
+                context,
+                patients,
+                patient,
+                draft,
+                hasVisitPhotos: hasVisitPhotos,
+                hasVisitBill: hasVisitBill,
+              ),
               if (_error != null)
                 Padding(
                   padding: const EdgeInsets.symmetric(
@@ -596,98 +616,123 @@ class _ConsultationPageState extends ConsumerState<ConsultationPage> {
     BuildContext context,
     List<Patient> patients,
     Patient patient,
-    ConsultationDraft draft,
-  ) {
+    ConsultationDraft draft, {
+    required bool hasVisitPhotos,
+    required bool hasVisitBill,
+  }) {
     final v = draft.visit;
     final badgeText = v == null ? 'Draft v1' : '${v.status} v${v.version}';
+    final allergyText = (patient.allergies ?? 'None').trim();
+    final hasRealAllergy =
+        allergyText.isNotEmpty && allergyText.toLowerCase() != 'none';
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final chips = [
       ('1. Diagnosis', draft.hasDiagnosisTick),
-      ('2. Photos', false),
-      ('3. Plan & Bill', false),
+      ('2. Photos', hasVisitPhotos),
+      ('3. Plan & Bill', hasVisitBill),
       ('4. Medicines', draft.hasMedicinesTick),
       ('5. Follow-up', draft.hasFollowUpTick),
       ('6. Summary', draft.isFinalisedTick),
     ];
 
-    return Material(
-      elevation: 2,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Wrap(
-              spacing: 12,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                SizedBox(
-                  width: 260,
-                  child: DropdownButtonFormField<String>(
-                    value: patient.id,
-                    decoration: const InputDecoration(
-                      labelText: 'Patient',
-                      isDense: true,
-                    ),
-                    items: patients
-                        .map(
-                          (p) => DropdownMenuItem(
-                            value: p.id,
-                            child: Text('${p.name} (${p.patientCode})'),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (v) => setState(() => _selectedPatientId = v),
-                  ),
-                ),
-                Chip(
-                  label: Text(badgeText),
-                  backgroundColor: v?.isFinalised == true
-                      ? VeayosColors.brandTeal.withValues(alpha: 0.16)
-                      : null,
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: VeayosColors.kpiCoral.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    'Allergies: ${patient.allergies ?? 'None'}',
-                    style: const TextStyle(
-                      color: VeayosColors.kpiCoral,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
+    return SizedBox(
+      width: double.infinity,
+      child: Material(
+        elevation: 2,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Wrap(
+                spacing: 12,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  for (int i = 0; i < chips.length; i++) ...[
-                    if (i > 0) const SizedBox(width: 6),
-                    ActionChip(
-                      avatar: chips[i].$2
-                          ? const Icon(
-                              Icons.check_circle,
-                              size: 16,
-                              color: VeayosColors.brandTeal,
-                            )
-                          : null,
-                      label: Text(chips[i].$1),
-                      onPressed: () => _scrollToSection(i),
+                  SizedBox(
+                    width: 260,
+                    child: DropdownButtonFormField<String>(
+                      value: patient.id,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Patient',
+                        isDense: true,
+                      ),
+                      items: patients
+                          .map(
+                            (p) => DropdownMenuItem(
+                              value: p.id,
+                              child: Text('${p.name} (${p.patientCode})'),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (v) => setState(() => _selectedPatientId = v),
                     ),
-                  ],
+                  ),
+                  Chip(
+                    label: Text(badgeText),
+                    backgroundColor: v?.isFinalised == true
+                        ? VeayosColors.brandTeal.withValues(alpha: 0.16)
+                        : null,
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: hasRealAllergy
+                          ? VeayosColors.kpiCoral.withValues(alpha: 0.12)
+                          : (isDark
+                                ? VeayosColors.darkSurfaceMuted
+                                : VeayosColors.lightSurfaceMuted),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: hasRealAllergy
+                            ? VeayosColors.kpiCoral.withValues(alpha: 0.4)
+                            : (isDark
+                                  ? VeayosColors.darkBorder
+                                  : VeayosColors.lightBorder),
+                      ),
+                    ),
+                    child: Text(
+                      'Allergies: ${allergyText.isEmpty ? 'None' : allergyText}',
+                      style: TextStyle(
+                        color: hasRealAllergy
+                            ? VeayosColors.kpiCoral
+                            : (isDark
+                                  ? VeayosColors.darkTextMuted
+                                  : VeayosColors.lightTextMuted),
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
                 ],
               ),
-            ),
-          ],
+              const SizedBox(height: 8),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (int i = 0; i < chips.length; i++) ...[
+                      if (i > 0) const SizedBox(width: 6),
+                      ActionChip(
+                        avatar: chips[i].$2
+                            ? Icon(
+                                Icons.check_circle,
+                                size: 16,
+                                color: VeayosColors.accentText(context),
+                              )
+                            : null,
+                        label: Text(chips[i].$1),
+                        onPressed: () => _scrollToSection(i),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -58,6 +58,8 @@ class QueueEntry {
     required this.id,
     required this.clinicId,
     required this.patientId,
+    this.patientName = '',
+    this.patientCode = '',
     required this.tokenNumber,
     required this.visitDate,
     required this.visitTime,
@@ -68,17 +70,25 @@ class QueueEntry {
   final String id;
   final String clinicId;
   final String patientId;
+  final String patientName;
+  final String patientCode;
   final int tokenNumber;
   final String visitDate;
   final String visitTime;
   final String status;
   final String ownershipMode;
 
+  /// Human-readable status label ('In consultation' instead of 'InConsultation').
+  String get statusLabel =>
+      status == 'InConsultation' ? 'In consultation' : status;
+
   QueueEntry copyWith({String? status}) {
     return QueueEntry(
       id: id,
       clinicId: clinicId,
       patientId: patientId,
+      patientName: patientName,
+      patientCode: patientCode,
       tokenNumber: tokenNumber,
       visitDate: visitDate,
       visitTime: visitTime,
@@ -93,6 +103,8 @@ class QueueEntry {
       id: (json['id'] ?? '').toString(),
       clinicId: (json['clinicId'] ?? '').toString(),
       patientId: (json['patientId'] ?? '').toString(),
+      patientName: (json['patientName'] ?? '').toString(),
+      patientCode: (json['patientCode'] ?? '').toString(),
       tokenNumber: (json['tokenNumber'] as num?)?.toInt() ?? 0,
       visitDate: (json['visitDate'] ?? '').toString(),
       visitTime: (json['visitTime'] ?? '').toString(),

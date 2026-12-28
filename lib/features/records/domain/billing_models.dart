@@ -114,6 +114,7 @@ class Bill {
   const Bill({
     required this.id,
     required this.patientId,
+    this.visitId,
     required this.billType,
     required this.itemDescription,
     required this.amountPaise,
@@ -124,6 +125,7 @@ class Bill {
 
   final String id;
   final String patientId;
+  final String? visitId;
   final String billType;
   final String itemDescription;
   final int amountPaise;
@@ -135,6 +137,7 @@ class Bill {
     return Bill(
       id: (json['id'] ?? '').toString(),
       patientId: (json['patientId'] ?? '').toString(),
+      visitId: json['visitId']?.toString(),
       billType: (json['billType'] ?? 'Consultation').toString(),
       itemDescription: (json['itemDescription'] ?? '').toString(),
       amountPaise: (json['amountPaise'] as num?)?.toInt() ?? 0,

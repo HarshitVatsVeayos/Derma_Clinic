@@ -33,12 +33,21 @@ class AuthUser {
     required this.clinicId,
     required this.role,
     required this.email,
+    this.displayName = '',
   });
 
   final String sub;
   final String clinicId;
   final StaffRole role;
   final String email;
+  final String displayName;
+
+  /// Human-readable staff name (never exposes raw Cognito UUID).
+  String get readableName {
+    if (displayName.trim().isNotEmpty) return displayName.trim();
+    if (email.contains('@')) return email.split('@').first;
+    return role.label;
+  }
 }
 
 /// Authentication state machine for the app.

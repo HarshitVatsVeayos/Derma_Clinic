@@ -11,7 +11,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../photos/data/photo_repository.dart';
 
-final _visitPhotosProvider = FutureProvider.family<List<PhotoRecord>, String>((
+final visitPhotosProvider = FutureProvider.family<List<PhotoRecord>, String>((
   ref,
   patientId,
 ) {
@@ -32,9 +32,9 @@ class ConsultationPhotosCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final photos =
-        ref.watch(_visitPhotosProvider(patientId)).valueOrNull ?? const [];
+        ref.watch(visitPhotosProvider(patientId)).valueOrNull ?? const [];
     final visitPhotos = visitId == null
-        ? photos
+        ? const <PhotoRecord>[]
         : photos.where((p) => p.visitId == visitId).toList();
     final hasPhotos = visitPhotos.isNotEmpty;
 
@@ -78,7 +78,7 @@ class ConsultationPhotosCard extends ConsumerWidget {
                 ),
                 TextButton.icon(
                   onPressed: () =>
-                      ref.invalidate(_visitPhotosProvider(patientId)),
+                      ref.invalidate(visitPhotosProvider(patientId)),
                   icon: const Icon(Icons.refresh),
                   label: const Text('Refresh'),
                 ),

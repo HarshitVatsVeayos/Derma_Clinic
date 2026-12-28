@@ -142,10 +142,10 @@ class _MedicineRowEditor extends StatelessWidget {
               ),
               LineFieldItem(
                 flex: 1,
-                minWidth: 145,
+                minWidth: 165,
                 child: DropdownButtonFormField<String>(
                   value:
-                      [
+                      const [
                         'Application',
                         'Tablet',
                         'Capsule',
@@ -153,8 +153,9 @@ class _MedicineRowEditor extends StatelessWidget {
                         'ml',
                       ].contains(item.doseUnit)
                       ? item.doseUnit
-                      : 'Application',
+                      : null,
                   isExpanded: true,
+                  hint: const Text('Unit'),
                   decoration: const InputDecoration(labelText: 'Unit'),
                   items: ['Application', 'Tablet', 'Capsule', 'Drops', 'ml']
                       .map((u) => DropdownMenuItem(value: u, child: Text(u)))
@@ -211,7 +212,9 @@ class _MedicineRowEditor extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  'Preview: ${item.plainLanguagePreview}',
+                  item.plainLanguagePreview.isEmpty
+                      ? 'Enter dose, times/day, timing, and days'
+                      : 'Preview: ${item.plainLanguagePreview}',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ),

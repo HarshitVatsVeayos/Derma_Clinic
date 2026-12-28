@@ -78,6 +78,7 @@ class AuthRepository {
 
     final sub = idClaims.subject ?? '';
     final email = (claimsMap['email'] as String?) ?? '';
+    final displayName = (claimsMap['name'] as String?) ?? '';
     final rawGroups = (claimsMap['cognito:groups'] as List?) ?? const [];
     final groups = rawGroups.map((g) => g.toString()).toList();
     final clinicId = (claimsMap['custom:clinicId'] as String?) ?? '';
@@ -103,6 +104,7 @@ class AuthRepository {
       clinicId: clinicId.isEmpty ? 'PLATFORM' : clinicId,
       role: role,
       email: email,
+      displayName: displayName,
     );
   }
 }

@@ -129,7 +129,7 @@ class _QueuePageState extends ConsumerState<QueuePage> {
                     ),
                   ),
                   Text(
-                    '${todayIstDate()} (IST) • $ownershipMode ownership',
+                    '${todayIstDate()} (IST) • ${ownershipMode == 'DoctorLed' ? 'Doctor-led' : 'Reception-led'} ownership',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],
@@ -194,10 +194,10 @@ class _QueuePageState extends ConsumerState<QueuePage> {
                         child: Text('${q.tokenNumber}'),
                       ),
                       title: Text(
-                        'Patient ${q.patientId.substring(0, 8)} • ${q.visitTime}',
+                        '${q.patientName.isNotEmpty ? q.patientName : 'Patient'} (${q.patientCode.isNotEmpty ? q.patientCode : q.patientId.substring(0, 6)}) • ${q.visitTime}',
                       ),
                       subtitle: Text(
-                        'IST Date: ${q.visitDate} • Status: ${q.status}',
+                        'IST Date: ${q.visitDate} • Status: ${q.statusLabel}',
                       ),
                       trailing: _busy || !canChangeStatus
                           ? null

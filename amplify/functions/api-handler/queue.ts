@@ -35,36 +35,64 @@ function encodeNextToken(key: Record<string, unknown> | undefined): string | nul
 
 /**
  * Atomically allocates the next daily IST token number for the caller's clinic.
- * Resets dailyQueueSeq to 1 whenever dailyQueueDate rolls over to a new IST date.
+ * Resets dailyQueueSeq once per IST date rollover (seeded above any legacy entries
+ * from the same day) and retries if two concurrent requests race on the rollover.
  */
 async function nextDailyToken(clinicId: string, visitDate: string, now: string): Promise<number> {
-  try {
-    const res = await ddb.send(
-      new UpdateCommand({
-        TableName: process.env.CLINIC_TABLE!,
-        Key: { id: clinicId },
-        UpdateExpression: 'ADD dailyQueueSeq :one SET updatedAt = :u',
-        ConditionExpression: 'dailyQueueDate = :vd',
-        ExpressionAttributeValues: { ':one': 1, ':vd': visitDate, ':u': now },
-        ReturnValues: 'UPDATED_NEW',
-      })
-    );
-    return Number(res.Attributes?.dailyQueueSeq ?? 1);
-  } catch (err: unknown) {
-    const name = (err as { name?: string })?.name;
-    if (name !== 'ConditionalCheckFailedException') throw err;
-    const resetRes = await ddb.send(
-      new UpdateCommand({
-        TableName: process.env.CLINIC_TABLE!,
-        Key: { id: clinicId },
-        UpdateExpression: 'SET dailyQueueDate = :vd, dailyQueueSeq = :one, updatedAt = :u',
-        ConditionExpression: 'attribute_not_exists(dailyQueueDate) OR dailyQueueDate <> :vd',
-        ExpressionAttributeValues: { ':vd': visitDate, ':one': 1, ':u': now },
-        ReturnValues: 'UPDATED_NEW',
-      })
-    );
-    return Number(resetRes.Attributes?.dailyQueueSeq ?? 1);
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      const res = await ddb.send(
+        new UpdateCommand({
+          TableName: process.env.CLINIC_TABLE!,
+          Key: { id: clinicId },
+          UpdateExpression: 'ADD dailyQueueSeq :one SET updatedAt = :u',
+          ConditionExpression: 'dailyQueueDate = :vd',
+          ExpressionAttributeValues: { ':one': 1, ':vd': visitDate, ':u': now },
+          ReturnValues: 'UPDATED_NEW',
+        })
+      );
+      return Number(res.Attributes?.dailyQueueSeq ?? 1);
+    } catch (err: unknown) {
+      const name = (err as { name?: string })?.name;
+      if (name !== 'ConditionalCheckFailedException') throw err;
+
+      // Seed above any existing entries for today's IST date on first rollover.
+      const existingQ = await ddb.send(
+        new QueryCommand({
+          TableName: process.env.QUEUE_TABLE!,
+          IndexName: 'byClinic',
+          KeyConditionExpression: 'clinicId = :cid',
+          FilterExpression: 'visitDate = :vd',
+          ProjectionExpression: 'tokenNumber',
+          ExpressionAttributeValues: { ':cid': clinicId, ':vd': visitDate },
+        })
+      );
+      const maxExisting = (existingQ.Items ?? []).reduce(
+        (m, q) => Math.max(m, Number(q.tokenNumber ?? 0)),
+        0
+      );
+      const seedToken = maxExisting + 1;
+
+      try {
+        const resetRes = await ddb.send(
+          new UpdateCommand({
+            TableName: process.env.CLINIC_TABLE!,
+            Key: { id: clinicId },
+            UpdateExpression: 'SET dailyQueueDate = :vd, dailyQueueSeq = :init, updatedAt = :u',
+            ConditionExpression: 'attribute_not_exists(dailyQueueDate) OR dailyQueueDate <> :vd',
+            ExpressionAttributeValues: { ':vd': visitDate, ':init': seedToken, ':u': now },
+            ReturnValues: 'UPDATED_NEW',
+          })
+        );
+        return Number(resetRes.Attributes?.dailyQueueSeq ?? seedToken);
+      } catch (resetErr: unknown) {
+        const resetName = (resetErr as { name?: string })?.name;
+        if (resetName !== 'ConditionalCheckFailedException') throw resetErr;
+        // Another concurrent request won the date rollover; loop to ADD :one.
+      }
+    }
   }
+  throw new Error('Conflict: Could not allocate daily queue token after retries.');
 }
 
 /**
@@ -141,7 +169,8 @@ export async function addToQueue(caller: CallerContext, args: Record<string, unk
 }
 
 /**
- * Lists today's IST queue entries for the caller's clinic (resets automatically at midnight IST).
+ * Lists today's IST queue entries for the caller's clinic, sorted by tokenNumber,
+ * enriched ONLY with basic patient identity (patientName, patientCode).
  */
 export async function listQueue(caller: CallerContext, args: Record<string, unknown> = {}) {
   requireRole(caller, ['Doctor', 'Reception', 'Assistant', 'Billing']);
@@ -160,7 +189,42 @@ export async function listQueue(caller: CallerContext, args: Record<string, unkn
       ExclusiveStartKey: exclusiveStartKey,
     })
   );
-  return { items: res.Items ?? [], nextToken: encodeNextToken(res.LastEvaluatedKey) };
+
+  const rawItems = res.Items ?? [];
+  const patientIds = Array.from(new Set(rawItems.map((q) => String(q.patientId ?? '')).filter(Boolean)));
+  const patientMap = new Map<string, { name: string; patientCode: string }>();
+
+  await Promise.all(
+    patientIds.map(async (pid) => {
+      const pRes = await ddb.send(
+        new GetCommand({
+          TableName: process.env.PATIENT_TABLE!,
+          Key: { id: pid },
+          ProjectionExpression: 'id, #n, patientCode',
+          ExpressionAttributeNames: { '#n': 'name' },
+        })
+      );
+      if (pRes.Item) {
+        patientMap.set(pid, {
+          name: String(pRes.Item.name ?? ''),
+          patientCode: String(pRes.Item.patientCode ?? ''),
+        });
+      }
+    })
+  );
+
+  const items = rawItems
+    .map((q) => {
+      const p = patientMap.get(String(q.patientId ?? ''));
+      return {
+        ...q,
+        patientName: p?.name ?? '',
+        patientCode: p?.patientCode ?? '',
+      };
+    })
+    .sort((a, b) => Number((a as { tokenNumber?: number }).tokenNumber ?? 0) - Number((b as { tokenNumber?: number }).tokenNumber ?? 0));
+
+  return { items, nextToken: encodeNextToken(res.LastEvaluatedKey) };
 }
 
 /**
