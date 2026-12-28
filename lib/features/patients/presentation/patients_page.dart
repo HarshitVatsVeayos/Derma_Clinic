@@ -387,9 +387,9 @@ class _PatientsPageState extends ConsumerState<PatientsPage> {
             ),
             const SizedBox(height: 14),
           ],
-          if (_loading)
+          if (_loading && _patients.isEmpty)
             const LoadingView(message: 'Loading patients...')
-          else if (_error != null)
+          else if (_error != null && _patients.isEmpty)
             ErrorView(message: _error!, onRetry: _loadFirstPage)
           else if (_patients.isEmpty)
             const EmptyView(message: 'No matching patients found.')

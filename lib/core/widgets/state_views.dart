@@ -1,7 +1,7 @@
 // File: lib/core/widgets/state_views.dart
-// Purpose: Shared UI state widgets (LoadingView, EmptyView, ErrorView, OfflineBanner)
-// and the responsive VeayosShell (blue topbar, sidebar on wide screens, drawer/bottom bar
-// on phones, role-filtered menu from Cognito, theme toggle, and sign-out button).
+// Purpose: Shared UI state widgets (LoadingView with shimmer, EmptyView, ErrorView,
+// OfflineBanner) and the responsive VeayosShell (sidebar >= 900px, drawer/bottom bar
+// < 900px, role-filtered menu from Cognito, System/Light/Dark theme toggle).
 // Used by: All feature pages in lib/features/*/presentation/*.dart.
 // Security note: Menu items are filtered strictly by Cognito StaffRole; no role dropdown.
 
@@ -12,6 +12,8 @@ import '../../features/auth/domain/auth_user.dart';
 import '../../features/auth/presentation/auth_controller.dart';
 import '../network/connectivity_provider.dart';
 import '../theme/app_theme.dart';
+import 'shimmer_loader.dart';
+import 'veayos_sidebar.dart';
 
 /// Navigation item definition for the sidebar and phone bottom bar.
 class NavDestination {
@@ -85,24 +87,22 @@ List<NavDestination> destinationsForRole(StaffRole role) {
       .toList();
 }
 
-/// Standard loading indicator used by all screens.
+/// Standard first-load shimmer placeholder used by all screens.
 class LoadingView extends StatelessWidget {
   const LoadingView({super.key, this.message = 'Loading clinic records...'});
   final String message;
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const CircularProgressIndicator(),
-            const SizedBox(height: 12),
-            Text(message, style: Theme.of(context).textTheme.bodyMedium),
-          ],
-        ),
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(message, style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: 10),
+          const ShimmerList(itemCount: 3),
+        ],
       ),
     );
   }
@@ -116,6 +116,7 @@ class EmptyView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final accent = VeayosColors.accentText(context);
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -123,9 +124,17 @@ class EmptyView extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.inbox_outlined, size: 36),
-              const SizedBox(height: 8),
-              Text(message, textAlign: TextAlign.center),
+              CircleAvatar(
+                radius: 24,
+                backgroundColor: accent.withValues(alpha: 0.12),
+                child: Icon(Icons.inbox_outlined, size: 24, color: accent),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
               if (action != null) ...[const SizedBox(height: 12), action!],
             ],
           ),
@@ -199,7 +208,7 @@ class OfflineBanner extends StatelessWidget {
   }
 }
 
-/// Responsive VEAYOS shell with blue topbar, sidebar (>= 900px), and bottom bar/drawer (< 900px).
+/// Responsive VEAYOS shell with sidebar (>= 900px) and mobile drawer/bottom bar (< 900px).
 class VeayosShell extends ConsumerWidget {
   const VeayosShell({
     super.key,
@@ -222,76 +231,46 @@ class VeayosShell extends ConsumerWidget {
     final wide = MediaQuery.sizeOf(context).width >= 900;
 
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: VeayosColors.headerBlue,
-        foregroundColor: Colors.white,
-        title: Row(
-          children: [
-            Container(
-              width: 34,
-              height: 34,
-              padding: const EdgeInsets.all(3),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(8),
+      // On narrow screens, provide a clean AppBar for the hamburger drawer trigger.
+      appBar: wide
+          ? null
+          : AppBar(
+              backgroundColor: VeayosColors.headerBlue,
+              foregroundColor: Colors.white,
+              title: const Text(
+                'VEAYOS',
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
               ),
-              child: Image.asset('design/veayos-logo.png', fit: BoxFit.contain),
-            ),
-            const SizedBox(width: 10),
-            const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'VEAYOS',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
-                ),
-                Text('DERMA CLINIC MANAGEMENT', style: TextStyle(fontSize: 10)),
+              actions: [
+                if (user != null)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Center(
+                      child: Text(
+                        user.role.label,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ),
               ],
             ),
-          ],
-        ),
-        actions: [
-          if (user != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Chip(
-                backgroundColor: Colors.white.withValues(alpha: 0.16),
-                label: Text(
-                  user.role.label,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ),
-          IconButton(
-            tooltip: themeMode == ThemeMode.dark
-                ? 'Switch to light theme'
-                : 'Switch to dark theme',
-            onPressed: () => ref.read(themeModeProvider.notifier).toggle(),
-            icon: Icon(
-              themeMode == ThemeMode.dark ? Icons.light_mode : Icons.dark_mode,
-            ),
-          ),
-          IconButton(
-            tooltip: 'Sign out',
-            onPressed: () =>
-                ref.read(authControllerProvider.notifier).signOut(),
-            icon: const Icon(Icons.logout_rounded),
-          ),
-        ],
-      ),
       drawer: wide
           ? null
           : Drawer(
-              child: _SidebarContent(
+              child: VeayosSidebar(
                 user: user,
                 items: items,
                 currentRoute: currentRoute,
+                themeMode: themeMode,
+                onToggleTheme: () =>
+                    ref.read(themeModeProvider.notifier).toggle(),
                 onNavigate: (r) {
                   Navigator.pop(context);
                   context.go(r);
+                },
+                onSignOut: () {
+                  Navigator.pop(context);
+                  ref.read(authControllerProvider.notifier).signOut();
                 },
               ),
             ),
@@ -303,12 +282,17 @@ class VeayosShell extends ConsumerWidget {
               children: [
                 if (wide)
                   SizedBox(
-                    width: 250,
-                    child: _SidebarContent(
+                    width: 244,
+                    child: VeayosSidebar(
                       user: user,
                       items: items,
                       currentRoute: currentRoute,
+                      themeMode: themeMode,
+                      onToggleTheme: () =>
+                          ref.read(themeModeProvider.notifier).toggle(),
                       onNavigate: (r) => context.go(r),
+                      onSignOut: () =>
+                          ref.read(authControllerProvider.notifier).signOut(),
                     ),
                   ),
                 Expanded(child: child),
@@ -334,85 +318,6 @@ class VeayosShell extends ConsumerWidget {
                   .toList(),
             )
           : null,
-    );
-  }
-}
-
-class _SidebarContent extends StatelessWidget {
-  const _SidebarContent({
-    required this.user,
-    required this.items,
-    required this.currentRoute,
-    required this.onNavigate,
-  });
-
-  final AuthUser? user;
-  final List<NavDestination> items;
-  final String currentRoute;
-  final ValueChanged<String> onNavigate;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardTheme.color,
-        border: Border(
-          right: BorderSide(color: Theme.of(context).dividerColor),
-        ),
-      ),
-      child: Column(
-        children: [
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(14),
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                colors: [VeayosColors.headerBlueDeep, VeayosColors.sidebarBlue],
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  user?.role.label ?? 'Clinic Staff',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                Text(
-                  user?.clinicId ?? '',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white70, fontSize: 11),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.all(8),
-              children: items.map((item) {
-                final selected = item.route == currentRoute;
-                return ListTile(
-                  selected: selected,
-                  selectedTileColor: VeayosColors.sidebarBlue,
-                  selectedColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  leading: Icon(item.icon),
-                  title: Text(
-                    item.label,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  onTap: () => onNavigate(item.route),
-                );
-              }).toList(),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

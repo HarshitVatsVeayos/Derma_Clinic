@@ -9,6 +9,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/motion.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../patients/domain/patient.dart';
 import '../../patients/presentation/patients_page.dart';
@@ -343,244 +344,249 @@ class _ConsultationPageState extends ConsumerState<ConsultationPage> {
             const <LesionPin>[];
         final locked = draft.visit?.isFinalised == true;
 
-        return Column(
-          children: [
-            _buildStickyHeader(context, patients, patient, draft),
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 6,
-                ),
-                child: Text(
-                  _error!,
-                  style: const TextStyle(
-                    color: VeayosColors.kpiCoral,
-                    fontWeight: FontWeight.w700,
+        return AnimatedPageEntry(
+          child: Column(
+            children: [
+              _buildStickyHeader(context, patients, patient, draft),
+              if (_error != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 6,
                   ),
+                  child: Text(
+                    _error!,
+                    style: const TextStyle(
+                      color: VeayosColors.kpiCoral,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    Container(
+                      key: _sectionKeys[0],
+                      child: ConsultationDiagnosisCard(
+                        patient: patient,
+                        draft: draft,
+                        locked: locked,
+                        busy: _busy,
+                        historicalPins: historicalPins,
+                        side: _side,
+                        zoneCode: _zoneCode,
+                        draftX: _draftX,
+                        draftY: _draftY,
+                        editingPinIndex: _editingPinIndex,
+                        followUpLesionCode: _followUpLesionCode,
+                        lesionType: _lesionType,
+                        severity: _severity,
+                        symptom: _symptom,
+                        onComplaintChanged: (v) {
+                          ref
+                              .read(consultationDraftProvider.notifier)
+                              .update(
+                                patient.id,
+                                (d) => d.copyWith(complaint: v),
+                              );
+                          _scheduleAutosave(patient.id);
+                        },
+                        onDurationChanged: (v) {
+                          ref
+                              .read(consultationDraftProvider.notifier)
+                              .update(
+                                patient.id,
+                                (d) => d.copyWith(duration: v),
+                              );
+                          _scheduleAutosave(patient.id);
+                        },
+                        onDiagnosisChanged: (v) {
+                          ref
+                              .read(consultationDraftProvider.notifier)
+                              .update(
+                                patient.id,
+                                (d) => d.copyWith(diagnosis: v),
+                              );
+                          _scheduleAutosave(patient.id);
+                        },
+                        onNotesChanged: (v) {
+                          ref
+                              .read(consultationDraftProvider.notifier)
+                              .update(
+                                patient.id,
+                                (d) => d.copyWith(clinicalNotes: v),
+                              );
+                          _scheduleAutosave(patient.id);
+                        },
+                        onApplyPreset: (diag, med, preview) {
+                          ref
+                              .read(consultationDraftProvider.notifier)
+                              .update(
+                                patient.id,
+                                (d) => d.copyWith(
+                                  diagnosis: diag,
+                                  noMedicines: false,
+                                  medicines: [
+                                    RxMedicine(
+                                      medicine: med,
+                                      doseAndDuration: preview,
+                                    ),
+                                  ],
+                                ),
+                              );
+                          _scheduleAutosave(patient.id);
+                        },
+                        onSideChanged: (s) => setState(() {
+                          _side = s;
+                          _draftX = null;
+                          _draftY = null;
+                        }),
+                        onTapSkin: (x, y, z) => setState(() {
+                          _draftX = x;
+                          _draftY = y;
+                          _zoneCode = z;
+                          _editingPinIndex = null;
+                        }),
+                        onTapPin: (idx) {
+                          final p = draft.pins[idx];
+                          setState(() {
+                            _editingPinIndex = idx;
+                            _lesionType = p.lesionType;
+                            _severity = p.severity;
+                            _symptom = p.symptom;
+                          });
+                        },
+                        onFollowUpCodeChanged: (c) =>
+                            setState(() => _followUpLesionCode = c),
+                        onLesionTypeChanged: (v) =>
+                            setState(() => _lesionType = v),
+                        onSeverityChanged: (v) => setState(() => _severity = v),
+                        onSymptomChanged: (v) => setState(() => _symptom = v),
+                        onSavePin: () => _saveOrUpdatePin(patient.id, draft),
+                        onDeletePin: (pin) => _deletePin(patient.id, pin),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      key: _sectionKeys[1],
+                      child: ConsultationPhotosCard(
+                        patientId: patient.id,
+                        visitId: draft.visit?.id,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      key: _sectionKeys[2],
+                      child: ConsultationBillingCard(
+                        patientId: patient.id,
+                        visitId: draft.visit?.id,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      key: _sectionKeys[3],
+                      child: ConsultationMedicinesCard(
+                        draft: draft,
+                        locked: locked,
+                        onNoMedicinesChanged: (val) {
+                          ref
+                              .read(consultationDraftProvider.notifier)
+                              .update(
+                                patient.id,
+                                (d) => d.copyWith(noMedicines: val),
+                              );
+                          _scheduleAutosave(patient.id);
+                        },
+                        onUpdateMedicine: (idx, u) {
+                          ref.read(consultationDraftProvider.notifier).update(
+                            patient.id,
+                            (d) {
+                              final next = [...d.medicines];
+                              next[idx] = u;
+                              return d.copyWith(medicines: next);
+                            },
+                          );
+                          _scheduleAutosave(patient.id);
+                        },
+                        onAddMedicine: () {
+                          ref
+                              .read(consultationDraftProvider.notifier)
+                              .update(
+                                patient.id,
+                                (d) => d.copyWith(
+                                  medicines: [
+                                    ...d.medicines,
+                                    const RxMedicine(medicine: ''),
+                                  ],
+                                ),
+                              );
+                        },
+                        onRemoveMedicine: (idx) {
+                          ref.read(consultationDraftProvider.notifier).update(
+                            patient.id,
+                            (d) {
+                              final next = [...d.medicines]..removeAt(idx);
+                              return d.copyWith(medicines: next);
+                            },
+                          );
+                          _scheduleAutosave(patient.id);
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      key: _sectionKeys[4],
+                      child: ConsultationFollowUpCard(
+                        draft: draft,
+                        locked: locked,
+                        onNoFollowUpChanged: (val) {
+                          ref
+                              .read(consultationDraftProvider.notifier)
+                              .update(
+                                patient.id,
+                                (d) => d.copyWith(noFollowUp: val),
+                              );
+                          _scheduleAutosave(patient.id);
+                        },
+                        onDateChanged: (v) {
+                          ref
+                              .read(consultationDraftProvider.notifier)
+                              .update(
+                                patient.id,
+                                (d) => d.copyWith(followUpDate: v),
+                              );
+                          _scheduleAutosave(patient.id);
+                        },
+                        onReasonChanged: (v) {
+                          ref
+                              .read(consultationDraftProvider.notifier)
+                              .update(
+                                patient.id,
+                                (d) => d.copyWith(followUpReason: v),
+                              );
+                          _scheduleAutosave(patient.id);
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      key: _sectionKeys[5],
+                      child: ConsultationSummaryCard(
+                        patient: patient,
+                        draft: draft,
+                        busy: _busy,
+                        onFinalise: () => _finalise(patient.id, draft),
+                        onCreateAmendment: () =>
+                            _createAmendment(patient.id, draft.visit!),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  Container(
-                    key: _sectionKeys[0],
-                    child: ConsultationDiagnosisCard(
-                      patient: patient,
-                      draft: draft,
-                      locked: locked,
-                      busy: _busy,
-                      historicalPins: historicalPins,
-                      side: _side,
-                      zoneCode: _zoneCode,
-                      draftX: _draftX,
-                      draftY: _draftY,
-                      editingPinIndex: _editingPinIndex,
-                      followUpLesionCode: _followUpLesionCode,
-                      lesionType: _lesionType,
-                      severity: _severity,
-                      symptom: _symptom,
-                      onComplaintChanged: (v) {
-                        ref
-                            .read(consultationDraftProvider.notifier)
-                            .update(
-                              patient.id,
-                              (d) => d.copyWith(complaint: v),
-                            );
-                        _scheduleAutosave(patient.id);
-                      },
-                      onDurationChanged: (v) {
-                        ref
-                            .read(consultationDraftProvider.notifier)
-                            .update(patient.id, (d) => d.copyWith(duration: v));
-                        _scheduleAutosave(patient.id);
-                      },
-                      onDiagnosisChanged: (v) {
-                        ref
-                            .read(consultationDraftProvider.notifier)
-                            .update(
-                              patient.id,
-                              (d) => d.copyWith(diagnosis: v),
-                            );
-                        _scheduleAutosave(patient.id);
-                      },
-                      onNotesChanged: (v) {
-                        ref
-                            .read(consultationDraftProvider.notifier)
-                            .update(
-                              patient.id,
-                              (d) => d.copyWith(clinicalNotes: v),
-                            );
-                        _scheduleAutosave(patient.id);
-                      },
-                      onApplyPreset: (diag, med, preview) {
-                        ref
-                            .read(consultationDraftProvider.notifier)
-                            .update(
-                              patient.id,
-                              (d) => d.copyWith(
-                                diagnosis: diag,
-                                noMedicines: false,
-                                medicines: [
-                                  RxMedicine(
-                                    medicine: med,
-                                    doseAndDuration: preview,
-                                  ),
-                                ],
-                              ),
-                            );
-                        _scheduleAutosave(patient.id);
-                      },
-                      onSideChanged: (s) => setState(() {
-                        _side = s;
-                        _draftX = null;
-                        _draftY = null;
-                      }),
-                      onTapSkin: (x, y, z) => setState(() {
-                        _draftX = x;
-                        _draftY = y;
-                        _zoneCode = z;
-                        _editingPinIndex = null;
-                      }),
-                      onTapPin: (idx) {
-                        final p = draft.pins[idx];
-                        setState(() {
-                          _editingPinIndex = idx;
-                          _lesionType = p.lesionType;
-                          _severity = p.severity;
-                          _symptom = p.symptom;
-                        });
-                      },
-                      onFollowUpCodeChanged: (c) =>
-                          setState(() => _followUpLesionCode = c),
-                      onLesionTypeChanged: (v) =>
-                          setState(() => _lesionType = v),
-                      onSeverityChanged: (v) => setState(() => _severity = v),
-                      onSymptomChanged: (v) => setState(() => _symptom = v),
-                      onSavePin: () => _saveOrUpdatePin(patient.id, draft),
-                      onDeletePin: (pin) => _deletePin(patient.id, pin),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Container(
-                    key: _sectionKeys[1],
-                    child: ConsultationPhotosCard(
-                      patientId: patient.id,
-                      visitId: draft.visit?.id,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Container(
-                    key: _sectionKeys[2],
-                    child: ConsultationBillingCard(
-                      patientId: patient.id,
-                      visitId: draft.visit?.id,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Container(
-                    key: _sectionKeys[3],
-                    child: ConsultationMedicinesCard(
-                      draft: draft,
-                      locked: locked,
-                      onNoMedicinesChanged: (val) {
-                        ref
-                            .read(consultationDraftProvider.notifier)
-                            .update(
-                              patient.id,
-                              (d) => d.copyWith(noMedicines: val),
-                            );
-                        _scheduleAutosave(patient.id);
-                      },
-                      onUpdateMedicine: (idx, u) {
-                        ref.read(consultationDraftProvider.notifier).update(
-                          patient.id,
-                          (d) {
-                            final next = [...d.medicines];
-                            next[idx] = u;
-                            return d.copyWith(medicines: next);
-                          },
-                        );
-                        _scheduleAutosave(patient.id);
-                      },
-                      onAddMedicine: () {
-                        ref
-                            .read(consultationDraftProvider.notifier)
-                            .update(
-                              patient.id,
-                              (d) => d.copyWith(
-                                medicines: [
-                                  ...d.medicines,
-                                  const RxMedicine(medicine: ''),
-                                ],
-                              ),
-                            );
-                      },
-                      onRemoveMedicine: (idx) {
-                        ref.read(consultationDraftProvider.notifier).update(
-                          patient.id,
-                          (d) {
-                            final next = [...d.medicines]..removeAt(idx);
-                            return d.copyWith(medicines: next);
-                          },
-                        );
-                        _scheduleAutosave(patient.id);
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Container(
-                    key: _sectionKeys[4],
-                    child: ConsultationFollowUpCard(
-                      draft: draft,
-                      locked: locked,
-                      onNoFollowUpChanged: (val) {
-                        ref
-                            .read(consultationDraftProvider.notifier)
-                            .update(
-                              patient.id,
-                              (d) => d.copyWith(noFollowUp: val),
-                            );
-                        _scheduleAutosave(patient.id);
-                      },
-                      onDateChanged: (v) {
-                        ref
-                            .read(consultationDraftProvider.notifier)
-                            .update(
-                              patient.id,
-                              (d) => d.copyWith(followUpDate: v),
-                            );
-                        _scheduleAutosave(patient.id);
-                      },
-                      onReasonChanged: (v) {
-                        ref
-                            .read(consultationDraftProvider.notifier)
-                            .update(
-                              patient.id,
-                              (d) => d.copyWith(followUpReason: v),
-                            );
-                        _scheduleAutosave(patient.id);
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Container(
-                    key: _sectionKeys[5],
-                    child: ConsultationSummaryCard(
-                      patient: patient,
-                      draft: draft,
-                      busy: _busy,
-                      onFinalise: () => _finalise(patient.id, draft),
-                      onCreateAmendment: () =>
-                          _createAmendment(patient.id, draft.visit!),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            _buildStickyFooter(context, patient.id, draft, locked),
-          ],
+              _buildStickyFooter(context, patient.id, draft, locked),
+            ],
+          ),
         );
       },
     );
